@@ -1,20 +1,22 @@
 # EFSP — Enterprise Financing & Settlement Platform
 
-面向企业应收账款融资的业务编排与资金运营项目，以欧洲 Payables Finance（买方主导的应付账款融资）场景为研究基础。
+> 内部状态页。对外英文 README 在系统完备后（G5）编写。
+> Internal status page. The public English README is written at G5.
 
-当前处于设计阶段：G1 业务真实性研究已整理，下一关为 G2 产品边界与责任。尚未生成应用代码。EFSP 负责融资编排与运营记录，实际资金转移由外部金融机构执行。
+欧洲 B2B 融资与结算平台：买方批准发票后，供应商可将发票提前卖给资金方并立即收款；平台协调各方、发出付款指令、记录资金并对账，不经手资金。
+A European B2B financing and settlement platform for approved payables finance. Non-custodial.
 
-## 目录
+**技术栈 · Stack**：Java / Spring Boot（核心）· Kotlin（Funder Simulator）· Kafka · PostgreSQL（待 G3 确认）· React + TypeScript
 
-| 路径 | 用途 | 当前状态 |
+**当前阶段 · Stage**：G2、G3 已通过，进入 G4.1 可运行骨架 · G2 and G3 passed, G4.1 next ｜ 尚无应用代码 · No application code yet
+
+## 目录 · Layout
+
+| 路径 · Path | 用途 · Purpose | 状态 · Status |
 |---|---|---|
-| `backend/` | Java / Spring Boot 后端 | 已建目录，待实现 |
-| `frontend/` | React / TypeScript 前端 | 已建目录，待实现 |
-| `infrastructure/` | Docker、部署与环境配置 | 已建目录，待实现 |
-| `internal/` | 内部研究、证据、假设与关卡决策 | 已有 G1 与内部索引 |
-| `docs/` | 面向项目读者的技术说明 | 已建目录，尚无对外文档 |
-| `services/` | 未来具有独立职责的服务 | 按需创建，当前未创建 |
-
-内部设计入口：[研究与决策索引](internal/README.md)。
-
-未来对外文档按 `docs/01-business.md`、`docs/02-architecture.md`、`docs/03-engineering.md` 分类；有实质内容时再创建。内部研究不直接等同于对外承诺，已规划技术不代表已经实现。
+| `internal/` | 内部章程、决策、规格与研究 · Charter, decisions, spec, research | 见 [internal/README.md](internal/README.md) |
+| `backend/` | Java / Spring Boot 核心 | 待 G4 |
+| `frontend/` | React / TypeScript 操作台 | 待 G4 |
+| `services/` | Kotlin Funder Simulator 等独立服务 | 待 G4 创建 |
+| `infrastructure/` | Docker Compose、部署配置 | 待 G4 创建 |
+| `docs/` | 对外英文文档 | 待 G5 |
