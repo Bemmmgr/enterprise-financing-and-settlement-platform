@@ -86,7 +86,7 @@ V1 完成线 = P0 + P1 · V1 done = P0 + P1。功能编号 `F-xx` 供测试、AD
 | F-64 | 部分回款的界面展示 · Partial repayment UI | P1 | 处理逻辑属于 P0（F-61、S-05、D-26） |
 | F-65 | 一笔流水覆盖多张发票 · One line covering several financings | P1 | 按参考号拆分 |
 | F-66 | 多付处理 · Overpayment | P1 | 多出部分留在待分配 + 异常件 |
-| F-67 | 人工分配界面 · Manual allocation UI | P2 | P1 在异常队列中处理；人工分配同样只做第 ② 步 |
+| F-67 | 人工分配 · Manual allocation | P1 / P2 | P1：最小人工分配接口，运营从异常队列调用（X-70）；P2：完整人工分配工作台。人工分配同样只做第 ② 步（D-71） |
 
 ### 1.8 到期 · Maturity
 

@@ -14,7 +14,7 @@
 |---|---|---|---|
 | 1 | [00-charter.md](00-charter.md) | 为什么做、做成什么 · Why and what | 生效 · Active |
 | 2 | [decisions.md](decisions.md) | 所有已定与待定决策 · All decisions, open and closed | 持续更新 · Living |
-| 3 | [G2-spec/](G2-spec/README.md) | 系统要做什么、必须保证什么；术语见 [03 §0](G2-spec/03-domain-model.md) · What the system does and must guarantee | PASS v1.0.3 |
+| 3 | [G2-spec/](G2-spec/README.md) | 系统要做什么、必须保证什么；术语见 [03 §0](G2-spec/03-domain-model.md) · What the system does and must guarantee | PASS v1.0.4 |
 | 4 | [G3-architecture/](G3-architecture/README.md) | 由谁负责、怎样通信、故障时靠什么保证正确 · Ownership, communication, failure handling | PASS |
 | 5 | [G4-build/progress.md](G4-build/progress.md) | 现在做到哪、下一步是什么 · Where we are, what is next | 持续更新 · Living |
 | 6 | [G1-research/](G1-research/business-research.md) | 业务为什么真实（证据）· Why the business is real (evidence) | 已归档 · Archived |
@@ -31,7 +31,7 @@ Research      Business spec   Architecture    Build & verify   Showcase
 | 阶段 · Stage | 产出 · Output | 通过条件 · Exit criteria | 状态 · Status |
 |---|---|---|---|
 | G1 Business Research | 业务证据 · Evidence | 角色、合同、资金流可解释 | PASS（2026-10-19） |
-| G2 Business Spec | 范围、角色、领域模型、生命周期、资金记录、不变量、异常 | 见 [G2-spec/README.md](G2-spec/README.md) §9 | PASS（v1.0.3，2026-11-29） |
+| G2 Business Spec | 范围、角色、领域模型、生命周期、资金记录、不变量、异常 | 见 [G2-spec/README.md](G2-spec/README.md) §9 | PASS（v1.0.4，2026-11-30） |
 | G3 Architecture | 01 架构、02 关键链路、03 接口契约、04 验证与切片 | 见 [G3-architecture/README.md](G3-architecture/README.md) §3（E1–E7） | PASS（2026-11-29，标签 `g3-pass`） |
 | G4 Build & Verify | G4.1–G4.5 纵向切片 | G4.1 验收见 [G3 04 §6](G3-architecture/04-verification.md)；各切片应通过的不变量见 04 §5 | 进行中 · In progress |
 | G5 Showcase | 英文 README、`docs/G5-showcase/` 三篇、5 分钟演示脚本、面试材料、简历描述 | 对照真实产品功能清单确认取舍；预期面试问题逐条能答；只写已实现并验证的能力 | 未开始 · Not started |
@@ -66,7 +66,7 @@ Research      Business spec   Architecture    Build & verify   Showcase
 ## 4. 文档规则 · Conventions
 
 1. **中英对照 · Bilingual**：标题、表头、关键术语用中英双语；正文以中文为主，关键结论附英文一句。术语以 [G2-spec/03-domain-model.md](G2-spec/03-domain-model.md) §0 与 §2 为准，代码命名使用其中的英文名。
-2. **单一事实来源 · Single source of truth**：决策只写在 [decisions.md](decisions.md)，其他文档引用决策编号（如 `D-12`），不重复论证。
+2. **单一事实来源 · Single source of truth**：决策只写在 [decisions.md](decisions.md)，其他文档引用决策编号（如 `D-12`），不重复论证。decisions.md 是结论的权威来源，但不能借它绕过审批：改变 G2 / G3 或已定决策，须经用户确认。
 3. **证据标签 · Evidence tags**：【事实 Fact】行业事实；【产品 Product】某真实产品的做法；【假设 Assumption】EFSP 自己的选择。
 4. **状态标签 · Status tags**：`已定 Decided` / `提议 Proposed`（待确认）/ `待定 Open`。
 5. **冲突处理 · Precedence**：decisions.md > G2 > G1。后一阶段发现前一阶段有误时，回到 decisions.md 修改并注明原因。

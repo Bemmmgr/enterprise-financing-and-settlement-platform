@@ -4,7 +4,7 @@
 > Every case is handled automatically or routed to the exception queue; nothing is silently dropped.
 > 编号 `X-xx` 供测试与演示引用。状态与处理规则以 [04](04-lifecycles.md) 为准，本文只写结论并引用。
 
-异常件类型 · Exception types：`DISBURSEMENT_UNKNOWN` · `CONFLICTING_REPORT` · `UNKNOWN_OPERATION` · `NOTICE_NOT_CONFIRMED` · `REPAYMENT_PARTIAL` · `REPAYMENT_EXCESS` · `REPAYMENT_UNMATCHED` · `REPAYMENT_OVERDUE` · `PAYMENT_RETURNED`（P2）· `VOP_MISMATCH`（P2）
+异常件类型 · Exception types：`DISBURSEMENT_UNKNOWN` · `CONFLICTING_REPORT` · `UNKNOWN_OPERATION` · `NOTICE_NOT_CONFIRMED` · `REPAYMENT_PARTIAL` · `REPAYMENT_EXCESS` · `REPAYMENT_UNMATCHED` · `REPAYMENT_OVERDUE` · `PAYMENT_RETURNED`（识别与冻结 P1，冲正 P2）· `VOP_MISMATCH`（P2）
 
 ---
 
@@ -57,7 +57,7 @@
 | X-38 | 查询多次失败 | 保持 UNKNOWN 与占用；异常件 DISBURSEMENT_UNKNOWN | 04 §3 | P0 |
 | X-39 | 付款执行后被退回 | V1：保存证据，paymentHold = true，冻结自动后续操作，异常件 PAYMENT_RETURNED；不冲正、不重付（完整流程 P2） | D-49, I-25 | P1 |
 | X-40 | 收款人核验不匹配 | 付款前暂停，异常件 VOP_MISMATCH | O-08 | P2 |
-| X-41 | 到达 executeBy 仍无终态 | 调用 `cancelIfNotExecuted`：CANCELLED → PAYMENT_FAILED；EXECUTED → 正常 | F-49, D-36 | P0 |
+| X-41 | 到达 executeBy 仍无终态 | 调用 `cancelIfNotExecuted`：CANCELLED / REJECTED → PAYMENT_FAILED；EXECUTED → 正常；IN_PROGRESS → 等待最终回执；无法取得结果 → 保持 UNKNOWN 并重试 | F-49, D-36, D-55 | P0 |
 | X-42 | 原子作废返回 UNKNOWN | 保持现状；异常件 DISBURSEMENT_UNKNOWN | D-33 | P0 |
 | X-43 | 作废请求与执行同时发生 | 恰好一方成功；EFSP 按返回结果推进 | I-05, O-09 | P0 |
 | X-44 | 查询返回“未找到” | 保持 UNKNOWN；不视为失败 | D-33 | P0 |
@@ -95,7 +95,7 @@
 | X-67 | 参考号属于已结清的融资 | 留在待分配 + 异常件 REPAYMENT_UNMATCHED | I-13 | P1 |
 | X-68 | 融资处于付款冻结时收到回款 | 现金入账，不自动分配；留在待分配 + 异常件 | D-49, I-25 | P1 |
 | X-69 | 不同来源账户出现相同 externalId | 视为两笔不同流水 | D-47 | P0 |
-| X-70 | 运营方事后确认待分配款项的归属 | 只做第 ② 步分配，不再确认现金 | I-23, I-24 | P1 |
+| X-70 | 运营方事后确认待分配款项的归属 | 只做第 ② 步分配，不再确认现金；通过 P1 最小人工分配接口（F-67，D-71） | I-23, I-24 | P1 |
 
 ## H. 状态 · State
 

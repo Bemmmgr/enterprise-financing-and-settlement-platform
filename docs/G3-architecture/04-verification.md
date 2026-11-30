@@ -56,6 +56,7 @@
 |---|---|---|---|
 | CC-1–CC-3 | 控制字段与分录一致 | 见 02 §0.2a；每个并发 / 故障测试后执行 | G4.2 起 |
 | DL-1 | 无死锁 | A、C、D2 混合并发负载运行后，数据库死锁计数为 0 | G4.4 |
+| IM-1 | 出款流水不入账 | 资金方向供应商付款 €99,000 的 DEBIT 流水不生成 BankTransaction 与分录；导入结果中跳过 DEBIT 数 = 1（D-71） | G4.4 |
 | RC-1 | 恢复任务幂等 | 每个恢复任务（02 §0.5）连续运行两次与运行一次结果相同 | 各任务所在切片 |
 
 ## 4. 场景测试 · Scenario tests（G2 01 §3）
@@ -81,7 +82,7 @@
 
 ## 6. G4.1 实施清单 · G4.1 work items
 
-**目标**：最薄的一条端到端链路，只走正常路径，但身份、事务、消息字段、约束都按 G3 契约实现，之后不必为了加入幂等或恢复而推倒重来。
+**目标**：最薄的一条端到端链路，只走正常路径，但身份、事务、消息字段、约束都按 G3 契约实现，之后不必为了加入幂等或恢复而推倒重来。下表定义范围与完成标志；实际执行顺序以 [progress.md](../G4-build/progress.md) 为准（D-70）。
 
 ```
 React：买方送入发票 → 供应商查看报价、接受
@@ -94,16 +95,16 @@ React：交易详情显示 ACTIVE、付款状态、付款分录
 | # | 工作项 · Item | 完成标志 · Done when | 依据 |
 |---|---|---|---|
 | W-1 | 仓库与构建：Gradle 根项目、`backend`、`services/funder-simulator`、`contracts/`、`frontend`；`.gitignore` 补充 `build/`、`.gradle/` | 一条命令构建两个服务 | 01 §10 |
-| W-2 | `infrastructure/docker-compose.yml`：PostgreSQL（两个数据库、两个账号）、Kafka（KRaft）、两个服务、前端；`.env.example` | `docker compose up` 后全部健康 | 01 §2 |
-| W-3 | CI：GitHub Actions 构建并运行全部测试（含 Testcontainers） | 主分支每次推送都绿 | D-67 |
+| W-2 | `infrastructure/docker-compose.yml`：PostgreSQL（两个数据库，各有迁移账号与应用账号）、Kafka（KRaft）、两个服务、前端；`.env.example` | `docker compose up` 后全部健康 | 01 §2 |
+| W-3 | CI：GitHub Actions 构建并运行全部测试（含 Testcontainers） | 主分支每次推送都绿；CI 设为 main 的必需检查 | D-67 |
 | W-4 | 核心骨架：11 个模块的包结构；Spring Modulith 模块校验测试 | 校验测试通过 | 01 §3、§4 |
-| W-5 | Flyway 迁移：01 §11 中标为 G4.1 的表与约束；种子数据（项目、机构、5 个演示用户、额度、定价版本） | 迁移可重复执行 | 01 §11 |
+| W-5 | Flyway 迁移：01 §11 中标为 G4.1 的表与约束；种子数据（项目、机构、5 个演示用户、额度、定价版本） | 迁移可重复执行；应用账号对分录表的 UPDATE / DELETE 被拒绝（测试） | 01 §11 |
 | W-6 | 鉴权：`POST /auth/login`、用户 JWT、租户过滤；服务令牌签发（核心）与验证（资金方） | 越权请求返回 404；无服务令牌调用资金方返回 401 | 03 §9 |
 | W-7 | 发票与报价：`POST /invoices`（Idempotency-Key）、`POST /invoices/{id}/quotes`；`BusinessCalendar` | 计划付款日与 executeBy 计算正确 | 03 §6 |
 | W-8 | 链路 A：`POST /quotes/{id}/acceptance`；额度用方案 a | 一次接受产生占用、预留、融资 ACCEPTED | 02 A |
-| W-9 | 链路 B：提交后决定 + 补做任务；付款指令 + Outbox；Outbox 发布器 | 融资进入 PAYMENT_PENDING，Kafka 收到指令 | 02 B、§0.3 |
+| W-9 | 链路 B：提交后决定 + 补做任务；付款指令 + Outbox；Outbox 发布器 | 融资进入 PAYMENT_PENDING，Kafka 收到指令；发送有超时与批量上限，发布器崩溃与重复发布的测试通过（02 §0.3） | 02 B、§0.3 |
 | W-10 | Funder Simulator：消费指令 → 操作记录 → 开始执行（含 executeBy 判断）→ 完成事务（记账 + EXECUTED + Outbox）→ 发布回执；查询接口 | 回执 ACCEPTED、EXECUTED 发出 | 02 C.2、03 §2–§4 |
-| W-11 | 核心消费回执：去重、状态等级更新；EXECUTED 生效事务（指令、融资、额度、分录、转让、通知、发票） | 融资 ACTIVE，分录借贷平衡 | 02 C.3、C.4 |
+| W-11 | 核心消费回执：去重、状态等级更新；EXECUTED 生效事务（指令、融资、额度、分录、转让、通知、发票） | 融资 ACTIVE，分录借贷平衡；生效处理注入失败时，回执、融资、额度、分录全部回滚 | 02 C.3、C.4 |
 | W-12 | 前端最小页面：登录、买方送入发票、供应商报价与接受、交易详情（状态、付款状态、分录） | 演示 S-01 前半段 | D-13 |
 | W-13 | 契约：`contracts/` 中两个消息与资金方接口的 JSON Schema 与示例；两侧契约测试 | 两侧都对示例通过 | D-67 |
 | W-14 | 测试：S-01（到 ACTIVE）端到端；S-06；§5 中 G4.1 一行的不变量 | 全部通过并进入 CI | §5 |

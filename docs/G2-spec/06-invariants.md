@@ -14,7 +14,7 @@
 | I-02 | 一张发票同时最多一笔有效融资；新融资只能在上一笔以最终证据结束后建立，并重新通过全部检查 · At most one active financing; refinancing only after definitive termination and full re-check | 防重复融资；D-43 | Financing | C, U | P0 |
 | I-03 | 预留敞口 + 已融资敞口 ≤ 额度上限 · Reserved + funded exposure ≤ limit | 资金方风险上限（D-32） | Credit | C | P0 |
 | I-04 | 释放总额 ≤ 原始面值；只允许经对账回款或最终未执行的取消释放；预留转换为敞口不得重复占用 · Released ≤ reserved | 防止额度凭空增加 | Credit | U, C | P0 |
-| I-05 | V1 一笔融资只允许一个经济付款 ID；资金方对该 ID 至多执行一次，作废与执行原子互斥，executeBy 之后不执行 · One economic payment per financing; cancel and execute are mutually exclusive; nothing executes after executeBy | 重复付款事后很难追回（EPC 撤回规则） | Payment + Funder Simulator | F（含作废/执行竞态测试） | P0 |
+| I-05 | V1 一笔融资只允许一个经济付款 ID；资金方对该 ID 至多执行一次，作废与执行原子互斥，executeBy 之后不开始执行（D-55）· One economic payment per financing; cancel and execute are mutually exclusive; nothing starts after executeBy | 重复付款事后很难追回（EPC 撤回规则） | Payment + Funder Simulator | F（含作废/执行竞态测试） | P0 |
 | I-06 | 付款状态只前进；EXECUTED、REJECTED、CANCELLED 互斥 · Payment status is monotonic; finals are exclusive | 乱序、重复回执 | Payment | U, F | P0 |
 | I-07 | 没有 EXECUTED，融资不能 ACTIVE；没有 REJECTED 或 CANCELLED，不能 PAYMENT_FAILED；没有对账分配，不能结清 · No ACTIVE without EXECUTED, no PAYMENT_FAILED without REJECTED/CANCELLED, no CLOSED without allocation | 不宣称未证实的资金变动，也不宣称未证实的“没付” | Financing | U, F | P0 |
 | I-08 | 付款指令与触发它的状态变更同时提交，或同时不提交 · Instruction and its state change commit together | 防止“决定了但指令丢了”或“指令发了但决定回滚” | Payment（Outbox） | F | P0 |

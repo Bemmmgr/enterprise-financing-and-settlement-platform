@@ -51,7 +51,7 @@
 
 ## 4. 资金方 HTTP 接口 · Funder HTTP API
 
-服务鉴权：只接受 EFSP 的服务身份（D-54，机制见 O-16）。两个接口都幂等。
+服务鉴权：只接受 EFSP 的服务身份（D-54，机制见 D-63）。两个接口都幂等。
 
 ### 4.1 查询 · Query
 
@@ -155,7 +155,7 @@
 | `GET /credit-facility` | 资金方、买方（总额与已用）、运营 | 额度、预留敞口、已融资敞口、可用额度 | P1 | F-85 |
 | `POST /statement-imports` | 运营 | 触发从 Funder Simulator 拉取流水（§7） | P0 | F-60 |
 | `GET /bank-transactions` | 运营、资金方（只读） | 流水与分配状态 | P0 | F-62 |
-| `POST /bank-transactions/{id}/allocations` | 运营 | 人工分配待分配款项 | P1 | X-70 |
+| `POST /bank-transactions/{id}/allocations` | 运营 | 人工分配待分配款项（最小接口；完整工作台 P2，D-71） | P1 | X-70 |
 | `GET /exceptions`、`POST /exceptions/{id}/resolution` | 运营（资金方只读） | 异常队列与处理 | P0 | F-84 |
 | `GET /audit-entries` | 运营 | 审计记录 | P0 | F-82 |
 
@@ -169,7 +169,7 @@
 |---|---|
 | `lines[].externalId` | 该账户内唯一的流水标识 |
 | `lines[].bookingDate`、`valueDate` | 记账日、起息日 |
-| `lines[].amount`、`direction` | 金额（字符串十进制 + 币种）、`CREDIT` / `DEBIT` |
+| `lines[].amount`、`direction` | 金额（字符串十进制 + 币种）、`CREDIT` / `DEBIT`；V1 回款导入只处理 CREDIT，DEBIT 跳过并计数（D-71） |
 | `lines[].counterpartyName`、`counterpartyIban` | 付款方 |
 | `lines[].remittanceInfo` | 汇款信息，原样保留（含回款参考号） |
 | `nextCursor`、`hasMore` | 下一页游标；是否还有更多 |

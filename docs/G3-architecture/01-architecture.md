@@ -1,6 +1,6 @@
 # 01 系统架构 · Architecture
 
-> **状态 · Status**：步骤 1 完成 ｜ 决策 D-10–D-12、D-50–D-54 ｜ 业务依据：[G2](../G2-spec/README.md)
+> **状态 · Status**：G3 PASS（2026-11-29）｜ 决策 D-10–D-12、D-50–D-54 ｜ 业务依据：[G2](../G2-spec/README.md)
 > 本文回答：系统由哪些部分组成、每块数据归谁、它们之间怎样通信。
 > What the parts are, who owns which data, and how they talk.
 
@@ -36,7 +36,7 @@ flowchart LR
 | `frontend` | React + TypeScript | 四方操作台；以交易详情页为核心（D-13） |
 | `efsp-core` | Java + Spring Boot | 全部业务规则、资金记录、对账、异常；资金一致性边界（D-10） |
 | `funder-simulator` | Kotlin + Spring Boot | 模拟资金方：执行付款、回执、查询、原子作废、账户流水、故障注入（D-11、D-42、D-55） |
-| `postgres` | PostgreSQL | 两个数据库：`efsp_core`、`funder_sim`，各自的账号 |
+| `postgres` | PostgreSQL | 两个数据库：`efsp_core`、`funder_sim`；每个库一个迁移账号（表所有者，Flyway 使用）和一个应用账号（运行时，最小权限） |
 | `kafka` | Kafka（单 broker，KRaft） | 付款指令与回执；至少一次投递 |
 
 本地与演示环境用 Docker Compose 一键启动。
@@ -81,7 +81,7 @@ flowchart TD
 |---|---|
 | 无循环依赖 | 模块边界可测试，将来可拆 |
 | `credit`、`ledger` 是叶子模块，不依赖 `financing` | 资金核心不了解业务流程，只保证数值正确 |
-| `payment` 收到回执后发布进程内事件 `PaymentExecuted` / `PaymentFailed`，由 `financing` 在**同一事务内**同步处理 | 避免 `payment → financing` 的反向依赖，又不打破原子性 |
+| `payment` 收到回执后发布进程内事件 `PaymentExecuted` / `PaymentFailed`，由 `financing` 在**同一事务内**同步处理。实现可用同步 `@EventListener` 或符合依赖规则的同步调用，W-11 准备阶段确定；禁止异步监听器（含 Spring Modulith 的 `@ApplicationModuleListener`）与 `REQUIRES_NEW` | 避免 `payment → financing` 的反向依赖，又不打破原子性 |
 | 所有模块通过 `shared` 写 Outbox | Outbox 记录与业务变更同事务 |
 
 模块边界在 G4 用架构测试检查（如 Spring Modulith 或 ArchUnit，步骤 6 定）。
@@ -191,7 +191,7 @@ efsp/
 | credit.credit_reservation | `UNIQUE(financing_id)`；`CHECK(released_amount <= amount)` | G4.1 |
 | payment.payment_instruction | `UNIQUE(operation_id)`；`UNIQUE(financing_id)` | G4.1 |
 | payment.payment_status_report | `UNIQUE(message_id)` | G4.1 |
-| ledger.posting_group、ledger.posting | `UNIQUE(source_key)`；分录只追加（账号无 UPDATE / DELETE 权限） | G4.1 |
+| ledger.posting_group、ledger.posting | `UNIQUE(source_key)`；分录只追加（应用账号无 UPDATE / DELETE 权限；迁移由迁移账号执行） | G4.1 |
 | shared.outbox、shared.processed_message、shared.idempotency_record | `processed_message` 主键 = message_id；`UNIQUE(principal, idempotency_key)` | G4.1 |
 | reconciliation.bank_transaction、reconciliation.allocation、reconciliation.statement_import_cursor | `UNIQUE(source_account_id, external_id)`；`CHECK(unallocated_amount >= 0)` | G4.4 |
 | operations.exception_case、operations.audit_entry | 每个对象每种类型最多一个 OPEN：`UNIQUE(subject_type, subject_id, type) WHERE status='OPEN'` | G4.3 起 |

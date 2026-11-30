@@ -52,7 +52,7 @@ G4 增加一条检查：并发运行 A、C、D2 的混合负载，确认没有�
 |---|---|
 | CC-1 | 每笔流水的 `unallocated_amount` = 该流水在待分配收款科目上的分录余额 |
 | CC-2 | `reserved_total` = 状态为 RESERVED 的预留金额之和；`funded_total` = FUNDED / PARTIALLY_RELEASED 预留的（金额 − 已释放）之和 |
-| CC-3 | 融资 CLOSED ⇔ 该融资的已购应收余额为 0 |
+| CC-3 | 按融资状态检查已购应收（D-71）：ACCEPTED / PAYMENT_PENDING → 无执行过账；ACTIVE / PARTIALLY_REPAID → 余额 > 0；CLOSED → 余额 = 0；REJECTED_BY_FUNDER / PAYMENT_FAILED → 无执行过账 |
 
 G4 的每个并发与故障测试结束后都执行 CC-1–CC-3。
 
@@ -64,6 +64,7 @@ G4 的每个并发与故障测试结束后都执行 CC-1–CC-3。
 | 发布 | 发布器按 id 顺序读取未发布的行（`FOR UPDATE SKIP LOCKED`，允许多实例）→ 发送到 Kafka（`acks=all`、幂等生产者）→ 标记已发布 |
 | 重复 | 发送成功但未标记时会重发；消费方必须去重 |
 | 适用 | Java 核心与 Funder Simulator 各有一套 |
+| 事务边界 | **G4.1 初始实现**：领取、发送、标记在同一事务内；发送有明确超时，每批数量有限；失败则回滚，消息之后重发。发送成功但提交失败会重复发布，属预期，由消费去重处理（§0.4）。这不是架构约束；是否改为持久化领取（§0.5）由故障测试决定 |
 
 ### 0.4 消费去重 · Consumer de-duplication
 
@@ -294,13 +295,16 @@ sequenceDiagram
 | # | 步骤 · Step | 机制 · Mechanism |
 |---|---|---|
 | 1 | 运营方触发导入；核心从 Funder Simulator 拉取新流水（游标分页，见 03 步骤 5） | HTTP |
-| 2 | 插入流水 | `INSERT … ON CONFLICT (source_account_id, external_id) DO NOTHING`；冲突 → 跳过（I-23） |
-| 3 | 过账 ①：借 现金清算 / 贷 待分配收款 | 分录组来源键 = 来源账户 + externalId，唯一 |
-| 4 | 流水状态 UNALLOCATED，待分配金额 = 流水金额 | 检查约束 `unallocated_amount >= 0`（I-24） |
+| 2 | 分类：只处理 CREDIT；DEBIT 跳过，不生成流水和分录，只计数（D-71） | 游标越过整页（含跳过的行），整页处理完才前进（D-61） |
+| 3 | 插入流水 | `INSERT … ON CONFLICT (source_account_id, external_id) DO NOTHING`；冲突 → 跳过（I-23） |
+| 4 | 过账 ①：借 现金清算 / 贷 待分配收款 | 分录组来源键 = 来源账户 + externalId，唯一 |
+| 5 | 流水状态 UNALLOCATED，待分配金额 = 流水金额 | 检查约束 `unallocated_amount >= 0`（I-24） |
+
+导入结果记录扫描数、导入数、重复数、跳过 DEBIT 数、错误数。跳过 DEBIT 只是 V1 回款导入器的范围，不表示资金方账户没有出账。
 
 ### D.2 分配事务 · Allocation（G2 第 4 组）
 
-由“回款分配”任务对每笔待分配流水执行；运营方的人工分配（P1）走同一事务，只是归属由人指定。
+由“回款分配”任务对每笔待分配流水执行；运营方的人工分配（P1 最小接口，D-71）走同一事务，只是归属由人指定。
 
 | # | 步骤 · Step | 机制 · Mechanism |
 |---|---|---|

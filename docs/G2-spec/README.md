@@ -1,6 +1,6 @@
 # G2 业务规格 · Business Specification
 
-> **版本 · Version**：v1.0.3 ｜ **状态 · Status**：**PASS**（v1.0：2026-11-24；v1.0.1 澄清、v1.0.2 接口同步：2026-11-26，见 §9）
+> **版本 · Version**：v1.0.4 ｜ **状态 · Status**：**PASS**（v1.0：2026-11-24；v1.0.1 澄清、v1.0.2 接口同步：2026-11-26；v1.0.3、v1.0.4 措辞同步：2026-11-29、11-30，见 §9）
 > 本页是 G2 的总览：一页读懂业务如何运转。细则见 01–07，决策见 [decisions.md](../decisions.md)（文中 `D-xx`），术语见 [03 §0](03-domain-model.md)。
 > This page explains how the business works end to end. Details live in 01–07; decisions are cited as `D-xx`.
 
@@ -178,6 +178,8 @@ v1.0.1 完成标准核对：现金只确认一次（I-23）✅；一笔流水可
 **v1.0.2（2026-11-26，G3 引起的接口语义同步）**：G3 将通知渠道定为买方拉取（D-52）。通知状态改为 AVAILABLE → FETCHED → ACKNOWLEDGED，以买方确认作为主要交付证据；删除“发送失败重试”及 NOTICE_DELIVERY_FAILED；X-46 改为“获取时响应中断”。业务规则不变，PASS 保持。
 
 **v1.0.3（2026-11-29，G3 引起的措辞同步）**：05 中“自动匹配时 ① 和 ② 同一事务完成”改为“两个独立过账，G3 分两个事务（D-58）”；宽限期参数统一为营业日 `graceBusinessDays`（D-65）。业务规则不变。
+
+**v1.0.4（2026-11-30，审查同步，不改业务规则）**：executeBy 统一为“之后不得开始执行”（D-55）；原子作废的返回值改为资金方的四种结果，UNKNOWN 只是 EFSP 本地状态；X-41 补全 IN_PROGRESS / REJECTED；BankTransaction 删除旧状态 IMPORTED；PAYMENT_RETURNED 的识别与冻结为 P1、冲正为 P2；F-67 拆为 P1 最小人工分配接口与 P2 完整工作台；V1 回款导入只接受 CREDIT（D-71）。
 
 ### 9.4 带入 G3 · Carried into G3
 

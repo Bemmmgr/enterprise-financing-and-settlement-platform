@@ -49,8 +49,8 @@ Object names are in §2; this section lists non-object concepts. States are defi
 |---|---|---|---|
 | 操作标识 | Operation ID | `operationId` | 一笔经济付款的稳定唯一标识，重试时不变 |
 | 计划付款日 | Planned payment date | `plannedPaymentDate` | 报价所依据的付款日，接受时锁定 |
-| 执行截止 | Execute-by | `executeBy` | 计划付款日 + 执行窗口；资金方不得在此之后执行（D-36） |
-| 原子作废 | Cancel if not executed | `cancelIfNotExecuted` | 资金方接口：作废与执行互斥；返回 CANCELLED / EXECUTED / UNKNOWN（D-33） |
+| 执行截止 | Execute-by | `executeBy` | 计划付款日 + 执行窗口；资金方不得在此之后**开始**执行；已开始的执行可在此之后完成（D-36、D-55） |
+| 原子作废 | Cancel if not executed | `cancelIfNotExecuted` | 资金方接口：作废与执行互斥；资金方返回 CANCELLED / EXECUTED / REJECTED / IN_PROGRESS。调用超时等无法取得结果时，EFSP 本地记为 UNKNOWN 并重试，这不是资金方的返回值（D-33、D-55） |
 | 放款结果未知 | Disbursement outcome unknown | `UNKNOWN` | 付款指令无法确定是否已执行（D-41a） |
 | 回款未确认 | Repayment unconfirmed | `maturityStatus = DUE / OVERDUE` | 融资已到期但回款尚未经对账确认（D-41b） |
 | 到期状态 | Maturity status | `maturityStatus` | NOT_DUE / DUE / OVERDUE；与融资主状态独立 |
@@ -122,7 +122,7 @@ Object names are in §2; this section lists non-object concepts. States are defi
 |---|---|---|
 | PaymentInstruction<br>付款指令 | id, operationId, financingId, beneficiaryIban, amount, executeBy, status, executedAt, attempts | operationId 是外部幂等依据（D-15）；终态 EXECUTED / REJECTED / CANCELLED（D-35） |
 | PaymentStatusReport<br>付款回执 | operationId, messageId, externalStatus, reportedAt, receivedAt, rawPayload | 原样保存；messageId 用于消费去重 |
-| BankTransaction<br>账户流水 | id, sourceAccountId, externalId, bookingDate, amount, direction, reference, status（UNALLOCATED / PARTIALLY_ALLOCATED / FULLY_ALLOCATED）, importBatchId | (sourceAccountId, externalId) 唯一，externalId 不假设全局唯一（D-47）；来源为 Funder Simulator 模拟账户（D-42） |
+| BankTransaction<br>账户流水 | id, sourceAccountId, externalId, bookingDate, amount, direction, reference, status（UNALLOCATED / PARTIALLY_ALLOCATED / FULLY_ALLOCATED）, importBatchId | (sourceAccountId, externalId) 唯一，externalId 不假设全局唯一；V1 只导入 CREDIT 流水（D-71）（D-47）；来源为 Funder Simulator 模拟账户（D-42） |
 | Allocation<br>核销分配 | id, bankTransactionId, financingId, amount, method（AUTO / MANUAL）, createdAt | 一笔流水可分配到多笔融资 |
 
 ### 2.6 资金记录与运营 · Records and operations

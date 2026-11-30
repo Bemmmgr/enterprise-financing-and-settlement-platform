@@ -18,7 +18,7 @@
 | PaymentInstruction | CREATED → DISPATCHED → ACKNOWLEDGED → EXECUTED / REJECTED / CANCELLED；UNKNOWN（可恢复）；EXECUTED 后的退回只记录证据（D-49） | Outbox、回执、查询、原子作废 |
 | Financing（付款冻结 paymentHold） | false ↔ true | 退回或矛盾证据置 true；运营方处理异常后置 false（D-49） |
 | AssignmentNotice | AVAILABLE → FETCHED → ACKNOWLEDGED；收款人更新另行记录 | EFSP 生成，买方拉取与确认（D-52） |
-| BankTransaction | IMPORTED → UNALLOCATED / PARTIALLY_ALLOCATED / FULLY_ALLOCATED | 导入、分配（D-47、D-48） |
+| BankTransaction | UNALLOCATED（导入时）→ PARTIALLY_ALLOCATED / FULLY_ALLOCATED | 导入（V1 只导入 CREDIT，D-71）、分配（D-47、D-48） |
 | ExceptionCase | OPEN → RESOLVED / DISMISSED | 运营人员 |
 
 ## 2. 融资 · Financing
@@ -86,7 +86,7 @@ stateDiagram-v2
 |---|---|---|
 | 状态只前进 · Monotonic | CREATED < DISPATCHED < ACKNOWLEDGED < 终态；UNKNOWN 可回到任一终态；晚到的低级回执只记录不回退 | I-06 |
 | 终态互斥 · Exclusive finals | EXECUTED、REJECTED、CANCELLED 互斥；终态后收到矛盾回执 → 异常件 | D-35 |
-| 执行截止 · Execute-by | 资金方不得在 executeBy 之后执行。到达 executeBy 仍无终态 → EFSP 调用 `cancelIfNotExecuted` | D-36 |
+| 执行截止 · Execute-by | 资金方不得在 executeBy 之后**开始**执行，截止前已开始的可以在之后完成。到达 executeBy 仍无终态 → EFSP 调用 `cancelIfNotExecuted` | D-36、D-55 |
 | 原子作废 · Atomic cancel | 资金方保证作废与执行互斥且持久化：返回 CANCELLED（之后同 ID 一律不执行）、EXECUTED，或 UNKNOWN（保持现状） | D-33，O-09 |
 | NOT_FOUND 不是失败 · Not-found ≠ failure | 查询返回“未找到”时保持 UNKNOWN；只能通过原子作废得到 CANCELLED | D-33 |
 | 不重定价、不重付 · No repricing or re-payment | 结果未知期间不改价格，不为同一融资生成新指令 | D-36 |
