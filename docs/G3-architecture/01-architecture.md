@@ -165,8 +165,9 @@ efsp/
 ├── contracts/                 JSON Schema 与示例消息（两侧各自实现，用契约测试对齐）
 ├── frontend/                  React
 ├── infrastructure/            docker-compose.yml、初始化脚本、.env.example
-├── internal/                  内部文档
-└── docs/                      对外文档（G5）
+├── docs/                      设计文档、决策与进度；G5 对外文档在 docs/G5-showcase/（D-69）
+├── AGENTS.md、CLAUDE.md       Agent 工作规则（D-70）
+└── .github/                   CI 与 PR 模板
 ```
 
 两个服务不共享代码库，只共享 `contracts/` 中的契约文件，保持独立开发与部署。

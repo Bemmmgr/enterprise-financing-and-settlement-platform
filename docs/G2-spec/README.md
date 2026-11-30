@@ -1,7 +1,7 @@
 # G2 业务规格 · Business Specification
 
 > **版本 · Version**：v1.0.3 ｜ **状态 · Status**：**PASS**（v1.0：2026-11-24；v1.0.1 澄清、v1.0.2 接口同步：2026-11-26，见 §9）
-> 本页是 G2 的总览：一页读懂业务如何运转。细则见 01–07，决策见 [decisions.md](../mess/decisions.md)（文中 `D-xx`），术语见 [03 §0](03-domain-model.md)。
+> 本页是 G2 的总览：一页读懂业务如何运转。细则见 01–07，决策见 [decisions.md](../decisions.md)（文中 `D-xx`），术语见 [03 §0](03-domain-model.md)。
 > This page explains how the business works end to end. Details live in 01–07; decisions are cited as `D-xx`.
 
 ---

@@ -1,7 +1,7 @@
 # 项目章程 · Project Charter
 
-> 一页说清：为什么做、做成什么、哪些已经定了。细节决策见 [decisions.md](mess/decisions.md)。
-> One page: why, what, and what is already decided. Detailed decisions live in [decisions.md](mess/decisions.md).
+> 一页说清：为什么做、做成什么、哪些已经定了。细节决策见 [decisions.md](decisions.md)。
+> One page: why, what, and what is already decided. Detailed decisions live in [decisions.md](decisions.md).
 >
 > **状态 · Status**：生效 · Active ｜ **更新 · Updated**：2026-11-24
 
@@ -37,8 +37,8 @@ Fill the Java gap in the portfolio with a **Java full-stack system with enterpri
 
 ## 4. 基线决定 · Baseline decisions
 
-见 [mess/decisions.md](mess/decisions.md) 第 1、2 节（D-01–D-18），业务规则见第 3 节（D-20–D-46）；待定事项见第 4 节。
-See [mess/decisions.md](mess/decisions.md) §1–2 for baseline decisions and §4 for open items.
+见 [decisions.md](decisions.md) 第 1、2 节（D-01–D-18），业务规则见第 3 节（D-20–D-46）；待定事项见第 4 节。
+See [decisions.md](decisions.md) §1–2 for baseline decisions and §4 for open items.
 
 ## 5. 交付层级 · Delivery tiers
 

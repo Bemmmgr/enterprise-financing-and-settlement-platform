@@ -2,7 +2,7 @@
 
 > **状态 · Status**：见 [README](README.md) ｜ 层级定义见 [00-charter.md §5](../00-charter.md)
 
-V1 完成线 = P0 + P1 · V1 done = P0 + P1。功能编号 `F-xx` 供测试、ADR 和演示脚本引用；每条功能注明依据的决策 `D-xx`（见 [decisions.md](../mess/decisions.md)）。
+V1 完成线 = P0 + P1 · V1 done = P0 + P1。功能编号 `F-xx` 供测试、ADR 和演示脚本引用；每条功能注明依据的决策 `D-xx`（见 [decisions.md](../decisions.md)）。
 
 ---
 
