@@ -11,6 +11,14 @@
 target/
 node_modules/
 dist/
+build/
+.gradle/
+.kotlin/
+
+# IntelliJ IDEA
+.idea/
+*.iml
+out/
 
 # Agent handoff files (docs/G4-build/agent-workflow.md)
 .scratch/
