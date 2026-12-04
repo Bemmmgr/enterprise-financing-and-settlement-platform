@@ -7,10 +7,10 @@
 ## 当前 · Now
 
 - **Slice**：G4.1
-- **Current**：W-1
-- **Status**：Doing
-- **PR**：[#1](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/1)
-- **Next**：用户在仓库根目录亲写 `settings.gradle.kts`，声明 `:backend`、`:funder-simulator`，并将后者映射到 `services/funder-simulator/`。完成后以 `CONTINUE W-1` 继续。
+- **Current**：W-2
+- **Status**：Todo
+- **PR**：—
+- **Next**：`PREPARE W-2`，按 G3 04 §6 准备本地 Docker Compose 环境方案。
 
 状态 · Status：`Todo` 尚未确认范围 · `Doing` 已确认范围并开出 Draft PR · `Review` 待审查与合并 · `Done` 已合并。
 切片“进行中”只表示阶段已启动，其中任何 W 项仍须先经 Prepare 确认才能开工。
@@ -22,7 +22,7 @@
 | W | 内容 · Item | 状态 | PR |
 |---|---|---|---|
 | W-0 | 工作流基线（直接提交 main） | Done | — |
-| W-1 | Gradle 多项目 | Doing | [#1](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/1) |
+| W-1 | Gradle 多项目 | Done | [#1](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/1) |
 | W-2 | docker-compose：PostgreSQL ×2 库（迁移与应用账号）、Kafka | Todo | — |
 | W-3 | CI，并设为 main 的必需检查 | Todo | — |
 | W-4 | 11 个模块包结构 + Modulith 校验 | Todo | — |
