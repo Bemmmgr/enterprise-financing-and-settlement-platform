@@ -10,10 +10,11 @@ EFSP：欧洲 Approved Payables Finance（反向保理）平台。Java / Spring 
 **每次新会话按顺序读 · Read first, in order**：
 
 1. 本文件
-2. [docs/G4-build/progress.md](docs/G4-build/progress.md)：当前工作项、状态、PR、下一步
-3. 当前工作项的 PR（如有）：已确认的范围、学习模式、未解决的问题
-4. 当前分支的 `git status`、`git log`、`git diff origin/main...HEAD`：真实的代码进度。**未提交的改动以工作树为准，不以 PR 描述为准**
-5. 依据：[G3 04 §6](docs/G3-architecture/04-verification.md) 中该项的完成标志，及其引用的 G2 / G3 章节与编号（编号规则见 [docs/README.md §3](docs/README.md)）
+2. [docs/G4-build/agent-workflow.md](docs/G4-build/agent-workflow.md)：三方协作的指令、交接文件与输出格式
+3. [docs/G4-build/progress.md](docs/G4-build/progress.md)：当前工作项、状态、PR、下一步
+4. 当前工作项的 PR（如有）：已确认的范围、学习模式、未解决的问题
+5. 当前分支的 `git status`、`git log`、`git diff origin/main...HEAD`：真实的代码进度。**未提交的改动以工作树为准，不以 PR 描述为准**
+6. 依据：[G3 04 §6](docs/G3-architecture/04-verification.md) 中该项的完成标志，及其引用的 G2 / G3 章节与编号（编号规则见 [docs/README.md §3](docs/README.md)）
 
 不从聊天记录推断项目状态。切换设备或环境前，先提交并推送当前的工作提交。
 
@@ -40,6 +41,7 @@ EFSP：欧洲 Approved Payables Finance（反向保理）平台。Java / Spring 
 | 6 Review | 按第 6 节清单列出问题和理由，不直接改用户写的核心代码 | |
 | 7 Close | 在 PR 写验收结论（对照完成标志）；在本分支更新 progress.md（该行 Done、Now 切到下一项） | ★② 批准 Squash 合并 |
 
+- 指令（`ONBOARD`、`PREPARE`、`APPROVED`、`MERGE` 等）、交接文件 `.scratch/` 与输出格式见 [agent-workflow.md](docs/G4-build/agent-workflow.md)。**没有用户的 `APPROVED W-xx` 指令，不修改任何被跟踪的文件**；合并只在 `MERGE W-xx` 之后。
 - 会话中途交接：只更新 progress.md 的 Next，提交到当前分支。
 - 纯文档维护（不含代码）直接提交 `main`；涉及 G2 / G3 / decisions 时仍须先经确认。
 

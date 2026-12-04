@@ -17,6 +17,7 @@
 | 3 | [G2-spec/](G2-spec/README.md) | 系统要做什么、必须保证什么；术语见 [03 §0](G2-spec/03-domain-model.md) · What the system does and must guarantee | PASS v1.0.4 |
 | 4 | [G3-architecture/](G3-architecture/README.md) | 由谁负责、怎样通信、故障时靠什么保证正确 · Ownership, communication, failure handling | PASS |
 | 5 | [G4-build/progress.md](G4-build/progress.md) | 现在做到哪、下一步是什么 · Where we are, what is next | 持续更新 · Living |
+| 5a | [G4-build/agent-workflow.md](G4-build/agent-workflow.md) | 用户、Codex、Claude 怎样协作 · How user, Codex and Claude work together | 生效 · Active |
 | 6 | [G1-research/](G1-research/business-research.md) | 业务为什么真实（证据）· Why the business is real (evidence) | 已归档 · Archived |
 
 ## 2. 阶段 · Stages
