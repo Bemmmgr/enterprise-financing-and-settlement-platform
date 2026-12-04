@@ -13,7 +13,7 @@
 
 ## 2. 交接文件 · Handoff files
 
-放在 `.scratch/`（已被 git 忽略，合并后可删）。各方只写自己的文件；最终方案复制进 Draft PR 描述，PR 才是长期记录。
+放在 `.scratch/`（已被 git 忽略）。各方只写自己的文件。`.scratch/` 只是过程稿：两份共识摘要（方案、代码）在 `CLOSE` 时写进 PR 描述，PR 才是长期记录；`MERGE` 后删除 `.scratch/W-xx/`。每个文件只保留最新的完整版本，加上逐轮的回应与裁定；同一条目最多两轮，超过就升级。
 
 | 文件 | 谁写 | 内容 |
 |---|---|---|
@@ -35,8 +35,8 @@
 | `CONTINUE W-xx` | 用户完成手写或讲解后继续：补样板、协助、跑测试 | 可写 | 停 |
 | `VERIFY W-xx` | 跑验证命令，写 `verify.md`（格式 4.3） | 可写 | 停，等代码审查 |
 | `FIX W-xx` | 读 `review.md` 最新代码审查，按 §5.3 逐条回应；对同意的条目修改并重新验证，写入 `verify.md` 新一轮 | 可写 | 停，等裁定 |
-| `CLOSE W-xx` | 完成 PR 描述（验收、证据、AI 参与），讲解一节留给用户；在分支上把 progress.md 该行改为 Done，Now 切到下一项；PR 转为 Ready | 可写 | 停，等合并 |
-| `MERGE W-xx` | **审批点 ②**。Squash 合并、删除分支、切回 main 并拉取 | 可写 | 停 |
+| `CLOSE W-xx` | 完成 PR 描述（验收、证据、AI 参与，以及方案与代码两份共识摘要），讲解一节留给用户；在分支上把 progress.md 该行改为 Done，Now 切到下一项；PR 转为 Ready | 可写 | 停，等合并 |
+| `MERGE W-xx` | **审批点 ②**。Squash 合并、删除分支、切回 main 并拉取；删除 `.scratch/W-xx/` | 可写 | 停 |
 | `HANDOFF` | 在 progress.md 的 Next 写清交接点，提交到当前分支并推送 | 可写 | 停 |
 
 **硬规则**：
