@@ -1,4 +1,4 @@
-rootProject.name="efsp"
+rootProject.name = "efsp"
 
 include(":backend")
 include(":funder-simulator")
