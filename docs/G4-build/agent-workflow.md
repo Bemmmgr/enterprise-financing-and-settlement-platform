@@ -18,9 +18,9 @@
 | 文件 | 谁写 | 内容 |
 |---|---|---|
 | `.scratch/onboard.md` | Codex | 上手报告，每次新会话覆盖 |
-| `.scratch/W-xx/brief.md` | Codex | 任务方案；修改时在文末追加 `## vN` |
-| `.scratch/W-xx/review.md` | Claude | 方案审查与代码审查，按轮次追加 |
-| `.scratch/W-xx/verify.md` | Codex | 验证证据，按轮次追加 |
+| `.scratch/W-xx/brief.md` | Codex | 任务方案；修改时在文末追加 `## vN`，含对方案审查条目的逐条回应 |
+| `.scratch/W-xx/review.md` | Claude | 方案审查与代码审查，按轮次追加；对 Codex 回应的裁定；共识摘要 |
+| `.scratch/W-xx/verify.md` | Codex | 验证证据与对代码审查条目的逐条回应，按轮次追加 |
 
 ## 3. 指令与阶段 · Commands and phases
 
@@ -30,11 +30,11 @@
 |---|---|---|---|
 | `ONBOARD` | 按 AGENTS.md §1 读材料，写 `onboard.md`（格式 4.1），在对话中给摘要 | 只读 | 停 |
 | `PREPARE W-xx` | 写 `brief.md` v1（格式 4.2） | 只读 | 停，等审查 |
-| `REVISE W-xx` | 读 `review.md` 最新一轮，逐条回应，追加 brief 新版本 | 只读 | 停，等审查 |
+| `REVISE W-xx` | 读 `review.md` 最新一轮，按 §5.3 逐条回应（可以不同意，须给理由与依据），追加 brief 新版本 | 只读 | 停，等裁定 |
 | `APPROVED W-xx brief vN mode X` | **审批点 ①**。建分支 `feat/wNN-…`；在分支上把 progress.md 的 Now 改为本项、Doing；推送并开 Draft PR，描述用批准的 brief。然后按模式：S → 实现；A / B → 在本地 `ref/wNN-…` 写参考实现后停；C → 写骨架与测试后停 | 可写；联网按请求批准 | 按模式停 |
 | `CONTINUE W-xx` | 用户完成手写或讲解后继续：补样板、协助、跑测试 | 可写 | 停 |
 | `VERIFY W-xx` | 跑验证命令，写 `verify.md`（格式 4.3） | 可写 | 停，等代码审查 |
-| `FIX W-xx` | 处理 `review.md` 最新代码审查条目，逐条回应并重新验证 | 可写 | 停 |
+| `FIX W-xx` | 读 `review.md` 最新代码审查，按 §5.3 逐条回应；对同意的条目修改并重新验证，写入 `verify.md` 新一轮 | 可写 | 停，等裁定 |
 | `CLOSE W-xx` | 完成 PR 描述（验收、证据、AI 参与），讲解一节留给用户；在分支上把 progress.md 该行改为 Done，Now 切到下一项；PR 转为 Ready | 可写 | 停，等合并 |
 | `MERGE W-xx` | **审批点 ②**。Squash 合并、删除分支、切回 main 并拉取 | 可写 | 停 |
 | `HANDOFF` | 在 progress.md 的 Next 写清交接点，提交到当前分支并推送 | 可写 | 停 |
@@ -43,7 +43,8 @@
 
 1. 收到 `APPROVED W-xx …` 之前，不修改任何被 git 跟踪的文件，不建分支。
 2. `APPROVED` 只授权该 W 项的建分支、提交、推送和开 Draft PR；合并只在 `MERGE` 之后。
-3. 实现与批准的 brief 不一致时，先停下说明，不自行扩大范围。
+3. 实现与批准的 brief 不一致时，先停下说明，不自行扩大范围；已发生的偏离写进 `verify.md`，作为代码审查条目处理。
+4. 用户的 `APPROVED` 与 `MERGE` 以 `review.md` 中最新的共识摘要为准（§5.4）。
 
 **权限设置**：用 `codex --sandbox read-only --ask-for-approval on-request` 启动；只读阶段写 `.scratch/` 或运行 `git status` 这类只读命令会请求批准，用户放行，其他修改请求一律拒绝；收到 `APPROVED` 后用 `/permissions` 切到 workspace-write；下载依赖等需要联网的命令按请求批准。
 
@@ -89,17 +90,43 @@
 
 ## 5. Claude 的审查与讲解 · Claude review and teaching
 
-**方案审查**（写入 `review.md`）：结论为 `通过` / `有条件通过` / `修改`，并列条目：
+### 5.1 方案审查 · Brief review
+
+写入 `review.md`。结论为 `通过` / `有条件通过` / `修改`，并列条目：
 
 ```
-| # | 严重度（阻断 / 重要 / 建议） | 位置 | 问题 | 依据 | 建议 |
+| # | 严重度（阻断 / 重要 / 建议） | 位置 | 问题 | 依据 | 建议 | 状态 |
 ```
 
 检查：范围是否越界或遗漏；是否与 G2 / G3 冲突；版本是否过时（联网核实）；验收能否检验；学习模式是否合适。
 
-**代码审查**：直接读分支 diff 与 `verify.md`，不依赖 Codex 的总结；按 AGENTS.md §6 清单；格式同上。
+### 5.2 代码审查 · Code review
 
-**讲解**：
+直接读分支 diff 与 `verify.md`，不依赖 Codex 的总结；按 AGENTS.md §6 清单；格式同上。实现中偏离方案的决策也作为条目审查。
+
+### 5.3 回应与裁定 · Response and ruling
+
+- 条目编号跨轮次不变：方案审查 `P-1, P-2 …`，代码审查 `C-1, C-2 …`。
+- Codex 对每个条目回应：
+
+  ```
+  | # | 回应（同意 / 部分同意 / 不同意） | 理由与依据 | 改动 |
+  ```
+
+  也可以指出审查意见本身的错误，或提出新的问题（编号接续）。
+- Claude 对每条回应裁定：接受 Codex 的理由则撤回条目；不接受则说明为什么维持，并给出依据。
+- 双方都只按理由和依据判断（G2 / G3、决策、可验证的事实、运行结果），不为求一致而让步，也不为坚持而坚持。
+- 条目状态：`待回应` → `已同意` / `已撤回` / `升级`。
+
+### 5.4 共识与升级 · Consensus and escalation
+
+- **升级**：同一条目两轮仍未一致，Claude 在 `review.md` 写明双方立场、各自依据和自己的建议，由用户决定；用户的决定写回该条目。
+- **共识摘要**：所有条目都是 `已同意` / `已撤回` / 用户已决定时，Claude 在 `review.md` 末尾写共识摘要，包括：最终方案版本（或代码提交）、每个条目的结论、剩余风险。
+- 方案的共识摘要是 `APPROVED` 的依据；代码的共识摘要是 `CLOSE` 与 `MERGE` 的依据。
+
+### 5.5 讲解 · Teaching
+
+
 
 1. 概念先导：审批点 ① 之后、写代码之前，讲这一步解决什么问题和核心概念。
 2. 代码讲解：验证通过后、合并之前，逐文件讲每一行为什么存在、删掉会怎样、文件之间怎样连接、从零写的顺序。
@@ -112,11 +139,11 @@
 |---|---|---|
 | 1 | 用户 → Codex | `ONBOARD`（每次新会话） |
 | 2 | 用户 → Codex | `PREPARE W-xx` |
-| 3 | 用户 → Claude | “审查 W-xx 方案”；有意见则 Codex `REVISE`，直到通过 |
+| 3 | 用户 ↔ 两侧 | Claude“审查 W-xx 方案” → Codex `REVISE` → Claude“裁定 W-xx 回应”，循环到共识摘要；分歧升级给用户 |
 | 4 | 用户 → Codex | `APPROVED W-xx brief vN mode X`（审批点 ①） |
 | 5 | 用户 → Claude | “讲解 W-xx 概念” |
 | 6 | Codex / 用户 | 按模式实现；A / B 模式中间插入 Claude 讲参考实现、用户手写、`CONTINUE` |
 | 7 | 用户 → Codex | `VERIFY W-xx` |
-| 8 | 用户 → Claude | “审查 W-xx 代码”；有意见则 Codex `FIX`，直到通过 |
+| 8 | 用户 ↔ 两侧 | Claude“审查 W-xx 代码” → Codex `FIX` → Claude“裁定 W-xx 回应”，循环到共识摘要；分歧升级给用户 |
 | 9 | 用户 → Claude | “讲解 W-xx 代码”；做练习，在 PR 写讲解 |
 | 10 | 用户 → Codex | `CLOSE W-xx`，然后 `MERGE W-xx`（审批点 ②） |
