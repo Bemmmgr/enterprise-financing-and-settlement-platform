@@ -75,6 +75,9 @@ stateDiagram-v2
   UNKNOWN --> EXECUTED: 查询：已执行
   UNKNOWN --> REJECTED: 查询：已拒绝
   DISPATCHED --> CANCELLED: 原子作废已确认
+  CREATED --> ACKNOWLEDGED: 回执先于发布标记到达
+  CREATED --> EXECUTED: 回执先于发布标记到达
+  CREATED --> REJECTED: 回执先于发布标记到达
   ACKNOWLEDGED --> CANCELLED: 原子作废已确认
   UNKNOWN --> CANCELLED: 原子作废已确认
   EXECUTED --> [*]
@@ -84,7 +87,7 @@ stateDiagram-v2
 
 | 规则 · Rule | 说明 · Detail | 依据 |
 |---|---|---|
-| 状态只前进 · Monotonic | CREATED < DISPATCHED < ACKNOWLEDGED < 终态；UNKNOWN 可回到任一终态；晚到的低级回执只记录不回退 | I-06 |
+| 状态只前进 · Monotonic | CREATED < DISPATCHED < ACKNOWLEDGED < 终态；UNKNOWN 可回到任一终态；晚到的低级回执只记录不回退。回执可能先于 DISPATCHED 标记到达，CREATED 可直接前进到更高状态；标记 DISPATCHED 只在仍为 CREATED 时生效（D-72） | I-06 |
 | 终态互斥 · Exclusive finals | EXECUTED、REJECTED、CANCELLED 互斥；终态后收到矛盾回执 → 异常件 | D-35 |
 | 执行截止 · Execute-by | 资金方不得在 executeBy 之后**开始**执行，截止前已开始的可以在之后完成。到达 executeBy 仍无终态 → EFSP 调用 `cancelIfNotExecuted` | D-36、D-55 |
 | 原子作废 · Atomic cancel | 资金方保证作废与执行互斥且持久化：返回 CANCELLED（之后同 ID 一律不执行）、EXECUTED，或 UNKNOWN（保持现状） | D-33，O-09 |
@@ -163,7 +166,7 @@ IN_FINANCING 的发票到期时不转 MATURED_UNFINANCED；放款结果仍未知
 
 | 对象 | 规则 · Rule |
 |---|---|
-| Quote | 计划付款日 = 报价生成日的下一个营业日；贴息天数 = 到期日 − 计划付款日（V1 简化，不建模 PSP 截止时间）。有效期内可接受；过期 → EXPIRED；同一发票出新报价时旧报价 → SUPERSEDED；接受后价格锁定在融资上（D-36） |
+| Quote | 计划付款日 = 报价生成日的下一个营业日；贴息天数 = `adjustedDueDate` − 计划付款日（V1 简化，不建模 PSP 截止时间）。期限检查（D-72）：`executeByDate` = `BusinessCalendar.addBusinessDays(plannedPaymentDate, executionWindowBusinessDays)`（Europe/Amsterdam 业务日）；`adjustedDueDate` = 到期日按 F-23 顺延后的营业日；要求 `businessDaysBetween(executeByDate, adjustedDueDate) > noticeLeadBusinessDays`，且剩余期限在 `minTenorDays`–`maxTenorDays` 之内。报价、接受、资金方决定三处都检查，决定时用已锁定的 `plannedPaymentDate`。有效期内可接受；过期 → EXPIRED；同一发票出新报价时旧报价 → SUPERSEDED；接受后价格锁定在融资上（D-36） |
 | BankTransaction | 见下方“回款三次判断” |
 | ExceptionCase | OPEN → RESOLVED（已处理）/ DISMISSED（确认无需处理）；同一对象同一类型同时最多一个 OPEN 异常件，重复触发只追加记录；处理动作写审计 |
 

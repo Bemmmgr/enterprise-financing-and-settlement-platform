@@ -33,11 +33,11 @@ V1 完成线 = P0 + P1 · V1 done = P0 + P1。功能编号 `F-xx` 供测试、AD
 
 | # | 功能 · Feature | 层级 · Tier | 说明 · Notes |
 |---|---|---|---|
-| F-20 | 资格规则 · Eligibility rules | P0 | 入驻有效、有正式付款承诺、无有效占用、未付款、期限在范围内、未过陈旧期 |
+| F-20 | 资格规则 · Eligibility rules | P0 | 入驻有效、有正式付款承诺、无有效占用、未付款、期限在范围内（含通知检查余量，D-72）、未过陈旧期 |
 | F-21 | 报价计算 · Quote calculation | P0 | ACT/360，BigDecimal，保留到分 |
 | F-22 | 报价有效期、定价版本与接受时锁价 · Quote validity, pricing version, price lock on acceptance | P0 | 接受时锁定金额、版本与计划付款日（D-23、D-36） |
-| F-23 | 基础营业日计算 · Basic business-day arithmetic | P0 | 周末 + TARGET 关闭日；下一个营业日、加 N 个营业日；计划付款日与 executeBy 依赖它（D-28） |
-| F-24 | 到期日的营业日调整与日历展示 · Due-date adjustment and calendar display | P1 | 到期日落在非营业日时顺延；贴息天数随之变化 |
+| F-23 | 基础营业日计算 · Basic business-day arithmetic | P0 | 周末 + TARGET 关闭日；下一个营业日、加 N 个营业日；到期日落在非营业日时顺延为 `adjustedDueDate`，贴息天数按它计算；计划付款日与 executeBy 依赖它（D-28、D-72） |
+| F-24 | 营业日日历展示 · Calendar display | P1 | 在界面上展示营业日与顺延结果；顺延计算本身已并入 F-23（D-72） |
 
 ### 1.4 融资 · Financing
 

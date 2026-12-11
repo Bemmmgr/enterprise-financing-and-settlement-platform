@@ -42,6 +42,8 @@ BankTransaction → PaymentInstruction → Financing → Quote → Invoice → E
 | 报价过期 / 被替代 | 报价（单行） | ✅ |
 | 买方撤回发票（P1） | 发票（单行，条件更新） | ✅ |
 
+**同表多行**：一个事务需要锁同一张表的多行时（如 F-65 一笔流水分配给多笔融资），按主键升序加锁（D-72）。
+
 G4 增加一条检查：并发运行 A、C、D2 的混合负载，确认没有死锁（数据库死锁日志为空）。
 
 ### 0.2a 控制字段与账务余额 · Control fields vs ledger balances（D-57）
@@ -237,6 +239,8 @@ sequenceDiagram
 生效事务按全局加锁顺序（0.2）执行：指令 → 融资 → 发票 → 额度（`reserved_total` 减、`funded_total` 加，有效占用不变）→ 分录（来源键 `operationId + EXECUTED`）。
 
 ### C.4 EFSP 侧的状态推进 · EFSP-side handling
+
+**发布标记**：Outbox 发布指令后，以 `UPDATE … SET status = 'DISPATCHED' WHERE status = 'CREATED'` 标记；影响 0 行说明回执已先到达并推进了状态，直接忽略，绝不回退（D-72）。
 
 **回执消费**：先按 `messageId` 去重；再按状态等级条件更新（CREATED < DISPATCHED < ACKNOWLEDGED < 终态），等级更低的回执只记录不回退；终态之后的矛盾回执 → 异常件 `CONFLICTING_REPORT`。回执消费者、超时任务、作废任务可能同时更新同一条指令，三者都使用“带当前状态条件的更新”，失败的一方重新读取后再判断。
 

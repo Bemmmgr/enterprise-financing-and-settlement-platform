@@ -14,7 +14,7 @@
 |---|---|---|---|
 | 1 | [00-charter.md](00-charter.md) | 为什么做、做成什么 · Why and what | 生效 · Active |
 | 2 | [decisions.md](decisions.md) | 所有已定与待定决策 · All decisions, open and closed | 持续更新 · Living |
-| 3 | [G2-spec/](G2-spec/README.md) | 系统要做什么、必须保证什么；术语见 [03 §0](G2-spec/03-domain-model.md) · What the system does and must guarantee | PASS v1.0.4 |
+| 3 | [G2-spec/](G2-spec/README.md) | 系统要做什么、必须保证什么；术语见 [03 §0](G2-spec/03-domain-model.md) · What the system does and must guarantee | PASS v1.0.5 |
 | 4 | [G3-architecture/](G3-architecture/README.md) | 由谁负责、怎样通信、故障时靠什么保证正确 · Ownership, communication, failure handling | PASS |
 | 5 | [G4-build/progress.md](G4-build/progress.md) | 现在做到哪、下一步是什么 · Where we are, what is next | 持续更新 · Living |
 | 5a | [G4-build/agent-workflow.md](G4-build/agent-workflow.md) | 用户、Codex、Claude 怎样协作 · How user, Codex and Claude work together | 生效 · Active |
@@ -32,7 +32,7 @@ Research      Business spec   Architecture    Build & verify   Showcase
 | 阶段 · Stage | 产出 · Output | 通过条件 · Exit criteria | 状态 · Status |
 |---|---|---|---|
 | G1 Business Research | 业务证据 · Evidence | 角色、合同、资金流可解释 | PASS（2026-10-19） |
-| G2 Business Spec | 范围、角色、领域模型、生命周期、资金记录、不变量、异常 | 见 [G2-spec/README.md](G2-spec/README.md) §9 | PASS（v1.0.4，2026-11-30） |
+| G2 Business Spec | 范围、角色、领域模型、生命周期、资金记录、不变量、异常 | 见 [G2-spec/README.md](G2-spec/README.md) §9 | PASS（v1.0.5，2026-12-11） |
 | G3 Architecture | 01 架构、02 关键链路、03 接口契约、04 验证与切片 | 见 [G3-architecture/README.md](G3-architecture/README.md) §3（E1–E7） | PASS（2026-11-29，标签 `g3-pass`） |
 | G4 Build & Verify | G4.1–G4.5 纵向切片 | G4.1 验收见 [G3 04 §6](G3-architecture/04-verification.md)；各切片应通过的不变量见 04 §5 | 进行中 · In progress |
 | G5 Showcase | 英文 README、`docs/G5-showcase/` 三篇、5 分钟演示脚本、面试材料、简历描述 | 对照真实产品功能清单确认取舍；预期面试问题逐条能答；只写已实现并验证的能力 | 未开始 · Not started |

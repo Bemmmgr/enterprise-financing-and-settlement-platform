@@ -208,6 +208,7 @@ efsp/
 | `quoteValidity` | 15 分钟 | 报价生成后可接受的时长 |
 | `executionWindowBusinessDays` | 2 个营业日 | executeBy = 计划付款日 + N 个营业日，当日 23:59:59 Europe/Amsterdam |
 | `graceBusinessDays` | 3 个营业日 | 到期后进入 OVERDUE 前的宽限 |
+| `minTenorDays` / `maxTenorDays` | 20 天 / 项目配置 | 剩余期限的商业范围；通知检查余量另由 D-72 的规则保证 |
 | `noticeLeadBusinessDays` | 10 个营业日 | 到期前多少营业日检查通知确认与收款人更新 |
 | `paymentAckTimeout` | 30 秒 | DISPATCHED 后无回执即标记 UNKNOWN 并查询 |
 | `queryRetry` | 30 秒起指数退避，上限 10 分钟，带随机抖动；5 次失败生成异常件，之后按上限间隔继续重试 | 结果未知时的查询 |

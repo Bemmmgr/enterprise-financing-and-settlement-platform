@@ -33,7 +33,7 @@ Object names are in §2; this section lists non-object concepts. States are defi
 
 | 中文 | English | 代码名 · Code | 说明 · Definition |
 |---|---|---|---|
-| 面值 | Face value | `faceValue` | 发票金额，例 €100,000 |
+| 面值 | Face value | `faceValue` | 发票含税应付总额（gross payable），例 €100,000；税务处理不在 V1 范围 |
 | 贴现费 / 贴息 | Discount | `discount` | 示例 €1,000；不直接代表资金方净利润或正式会计收益 |
 | 购买价 | Purchase price | `purchasePrice` | 面值 − 贴现费，例 €99,000 |
 | 贴现率 | Discount rate | `annualRate` | 年化，例 6%，ACT/360 |
@@ -131,7 +131,7 @@ Object names are in §2; this section lists non-object concepts. States are defi
 |---|---|---|
 | FinancialRecord<br>资金记录 | 见 [05](05-financial-records.md) | 只追加；携带 financingId 维度（O-10） |
 | ExceptionCase<br>异常件 | id, type, subjectType, subjectId, status（OPEN / RESOLVED / DISMISSED）, resolution, resolvedBy | 类型见 07 |
-| AuditEntry<br>审计记录 | actor, organizationId, action, subjectType, subjectId, at, details | 谁在何时做了什么 |
+| AuditEntry<br>审计记录 | actorUserId, actorRole, organizationId, action, subjectType, subjectId, at, details | 谁在何时做了什么；只存用户 ID 与角色，不存邮箱等个人数据（D-72） |
 
 ## 3. 关系 · Relationships
 
