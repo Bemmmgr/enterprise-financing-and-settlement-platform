@@ -1,5 +1,18 @@
 name: efsp
 
+x-app: &app
+  mem_limit: 640m
+  depends_on:
+    postgres:
+      condition: service_healthy
+    kafka-init:
+      condition: service_completed_successfully
+
+x-app-env: &app-env
+  JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60.0
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health
+  MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: never
+
 services:
   postgres:
     image: postgres:18.7-bookworm
@@ -73,6 +86,45 @@ services:
       - ./kafka/init-topics.sh:/init-topics.sh:ro
     entrypoint: ["/bin/sh", "/init-topics.sh"]
     restart: "no"
+
+  efsp-core:
+    <<: *app
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    environment:
+      <<: *app-env
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/efsp_core
+      SPRING_DATASOURCE_USERNAME: efsp_core_app
+      SPRING_DATASOURCE_PASSWORD: ${EFSP_CORE_APP_PASSWORD:?set EFSP_CORE_APP_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${CORE_HOST_PORT:-8080}:8080"
+
+  funder-simulator:
+    <<: *app
+    build:
+      context: ..
+      dockerfile: services/funder-simulator/Dockerfile
+    environment:
+      <<: *app-env
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/funder_sim
+      SPRING_DATASOURCE_USERNAME: funder_sim_app
+      SPRING_DATASOURCE_PASSWORD: ${FUNDER_SIM_APP_PASSWORD:?set FUNDER_SIM_APP_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${FUNDER_HOST_PORT:-8081}:8080"
+
+  frontend:
+    image: nginx:1.30.9-alpine3.24
+    mem_limit: 64m
+    volumes:
+      - ./frontend/index.html:/usr/share/nginx/html/index.html:ro
+    ports:
+      - "127.0.0.1:${FRONTEND_HOST_PORT:-0}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/index.html | grep -F 'W-2'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 volumes:
   pgdata:

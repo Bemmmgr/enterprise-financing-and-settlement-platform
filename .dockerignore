@@ -1,0 +1,14 @@
+.git
+.scratch
+**/.env
+**/.env.*
+**/.gradle
+**/.kotlin
+**/build
+**/out
+**/.idea
+**/*.iml
+**/.DS_Store
+**/node_modules
+**/dist
+**/target
