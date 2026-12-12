@@ -80,3 +80,25 @@ dc down
 ```
 
 `dc down` 移除 EFSP 容器与默认网络，同时保留 `efsp_pgdata` 和 `efsp_kafkadata`。启动和停止命令均显式指定项目名 `efsp`。
+
+### 清理 EFSP 的 Kafka 匿名卷
+
+broker 把主题日志与 KRaft 元数据写入 `/var/lib/kafka/data`，由具名卷 `efsp_kafkadata` 持久化。Kafka 镜像还为 `/etc/kafka/secrets` 和 `/mnt/shared/config` 创建匿名卷；W-2 的明文监听器和环境变量配置无需保留这两个目录。一次性 `kafka-init` 仅通过网络运行主题 CLI，它在上述两个目录及 `/var/lib/kafka/data` 的匿名卷都可清理。
+
+需要清理时，在本次 `dc down` **之前**执行以下命令。`dc rm -v` 随两个已停止的 EFSP Kafka 容器移除其匿名卷。最后的 `dc down` 保留 PostgreSQL 和 broker 的具名数据卷。
+
+```sh
+dc stop
+dc rm -v kafka-init kafka
+dc down
+```
+
+若准备先执行普通的 `dc down`、稍后再清理，可在容器仍存在时运行以下只读命令，保存包含容器名、路径和卷名的输出。
+
+```sh
+dc ps -a -q kafka kafka-init | while IFS= read -r id; do
+  docker inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{$.Name}} {{.Destination}} {{.Name}}{{println}}{{end}}{{end}}' "$id"
+done
+```
+
+对已经遗留的卷，从当次挂载记录中逐个选取上文列出的**匿名卷**：用 `docker ps -a --filter volume=卷名` 确认没有容器引用，再用 `docker volume rm 卷名` 删除该确切卷名。缺少原始挂载记录时保留该卷。全局 `docker volume prune` 无法限定到这些卷，可能影响其他项目，包括 studio。

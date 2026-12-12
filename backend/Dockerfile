@@ -14,7 +14,7 @@ RUN if ! command -v curl >/dev/null; then \
         apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*; \
     fi
 WORKDIR /app
-COPY --from=build /workspace/backend/build/libs/*.jar app.jar
+COPY --from=build /workspace/backend/build/libs/backend.jar app.jar
 USER 10001:10001
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=5s --start-period=45s --retries=5 \
