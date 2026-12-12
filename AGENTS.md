@@ -108,4 +108,20 @@ EFSP：欧洲 Approved Payables Finance（反向保理）平台。Java / Spring 
 
 ## 8. 验证命令 · Verification commands
 
-W-1 之后在此补充（如 `./gradlew check`、`docker compose up`）。
+在仓库根目录运行。首次按 [README](README.md) 创建本地 `infrastructure/.env`。
+
+```sh
+./gradlew check
+dc() { docker compose -p efsp --env-file infrastructure/.env -f infrastructure/docker-compose.yml "$@"; }
+dc config -q
+dc up -d --build --wait --wait-timeout 240
+dc ps -a
+sh infrastructure/verify-db-permissions.sh
+dc stop
+dc up -d --wait --wait-timeout 240
+dc ps -a
+sh infrastructure/verify-db-permissions.sh
+dc down
+```
+
+五个常驻服务应为 healthy，`kafka-init` 应为 Exited (0)。`dc down` 保留项目数据卷。
