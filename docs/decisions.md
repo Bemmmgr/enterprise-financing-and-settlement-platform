@@ -3,7 +3,7 @@
 > 唯一的决策来源。其他文档引用编号，不重复论证。修改已定决策时，新增一条并把旧条目标为“已取代”。
 > The single source of decisions. Other docs cite IDs. To change a decision, add a new entry and mark the old one superseded.
 >
-> **更新 · Updated**：2026-11-24（O-01–O-03 已关闭；G2 审阅决定 D-35–D-46；v1.0.1 澄清 D-47–D-49；G3 决策 D-50 起；2026-11-30 工程流程 D-69–D-70、审查修正 D-71、D-72）｜ 整合了 2026-10 的决策日志 v7、G1 决策 G1-D01–D07，以及 2026-11-19 / 11-24 的基线讨论。
+> **更新 · Updated**：2026-11-24（O-01–O-03 已关闭；G2 审阅决定 D-35–D-46；v1.0.1 澄清 D-47–D-49；G3 决策 D-50 起；2026-11-30 工程流程 D-69–D-70、审查修正 D-71、D-72；测试框架 D-73）｜ 整合了 2026-10 的决策日志 v7、G1 决策 G1-D01–D07，以及 2026-11-19 / 11-24 的基线讨论。
 
 状态 · Status：`已定 Decided` · `提议 Proposed` · `待定 Open` · `已取代 Superseded`
 
@@ -96,9 +96,10 @@
 | D-64 | 持久层（关闭 O-05）：常规实体用 Spring Data JPA；状态条件更新、行锁、额度计数器、分录、Outbox 领取、流水导入用 JdbcTemplate 显式 SQL；共用同一本地事务；JDBC 写入的表不映射为可修改的 JPA 实体；不引入 MyBatis 或 jOOQ（G3 01 §9） | 已定 2026-11-29 |
 | D-65 | 运行参数（关闭 O-11）：含义固定、数值可配置；本地与演示默认值见 G3 01 §12（如执行窗口 2 个营业日、宽限 3 个营业日、通知检查提前 10 个营业日、回执超时 30 秒）；营业日一律用日历计算；executeBy 以资金方数据库时钟判定 | 已定 2026-11-29 |
 | D-66 | 定时任务（关闭 O-14）：Spring `@Scheduled` + PostgreSQL 状态；“领取（SKIP LOCKED）→ 事务外调用 → 条件更新应用结果”三段式；可重复触发、多实例安全；不引入 Quartz 或工作流平台（G3 02 §0.5） | 已定 2026-11-29 |
-| D-67 | 工程基线：Gradle 多项目（Kotlin DSL）；Flyway；Spring Modulith 仅用于模块校验；JUnit 5 + Testcontainers + Awaitility；两个服务不共享代码，只共享 `contracts/` 中的 JSON Schema 与示例，并各自做契约测试（G3 01 §8、§10） | 已定 2026-11-29；目录部分由 D-69 修订 |
+| D-67 | 工程基线：Gradle 多项目（Kotlin DSL）；Flyway；Spring Modulith 仅用于模块校验；JUnit 5 + Testcontainers + Awaitility；两个服务不共享代码，只共享 `contracts/` 中的 JSON Schema 与示例，并各自做契约测试（G3 01 §8、§10） | 已定 2026-11-29；目录部分由 D-69 修订；测试框架部分由 D-73 取代 |
 | D-71 | G2 / G3 审查修正：① CC-3 改为按融资状态检查已购应收：ACCEPTED / PAYMENT_PENDING 无执行过账；ACTIVE / PARTIALLY_REPAID 余额 > 0；CLOSED 余额 = 0；REJECTED_BY_FUNDER / PAYMENT_FAILED 无执行过账（02 §0.2a）。② V1 回款导入只接受 CREDIT 流水；DEBIT 不生成 BankTransaction 或分录，只计数；游标越过已分类和已跳过的行；导入结果记录扫描、导入、重复、跳过 DEBIT、错误数。这是 V1 回款导入器的范围，不表示资金方账户没有出账（02 D.1）。③ 人工分配：P1 提供最小人工分配接口，运营从异常队列调用（X-70）；P2 提供完整工作台（F-67） | 已定 2026-11-30 |
 | D-72 | 外部审查修正：① 幂等记录是业务事务的第一条语句，用 `INSERT … ON CONFLICT DO NOTHING` 占位；影响 0 行则读取已提交记录并比对请求摘要；成功时提交前写入响应；回滚时占位一起回滚（G3 03 §6.3）。② 付款指令标记 DISPATCHED 只在仍为 CREATED 时生效；回执可先到，CREATED 可直接前进到更高状态（G3 02 C.4，G2 04）。③ 同一事务锁同表多行时按主键升序（G3 02 §0.2）。④ 期限检查：`businessDaysBetween(executeByDate, adjustedDueDate) > noticeLeadBusinessDays`，其中 `executeByDate` = `addBusinessDays(plannedPaymentDate, executionWindowBusinessDays)`（Europe/Amsterdam 业务日），`adjustedDueDate` 为按 F-23 顺延后的到期日；报价、接受、资金方决定三处检查，决定时用已锁定的计划付款日；`minTenorDays` 默认 20 天。⑤ 到期日顺延并入 F-23（P0）。⑥ `faceValue` 为含税应付总额；审计只存用户 ID 与角色 | 已定 2026-12-11 |
+| D-73 | 测试框架改为 JUnit Jupiter 6（JUnit Platform），具体版本随 Spring Boot BOM，不单独声明。理由：Spring Framework 7.0 起 `SpringExtension` 要求 Jupiter 6.0 以上，D-67 的“JUnit 5”与已锁定的 Spring Boot 4.2 不兼容；降级 Boot 代价过大。取代 D-67 中关于测试框架的部分（G3 01 §8）。W-3 准备阶段发现 | 已定 2026-12-13 |
 
 ## 4. 待定 · Open
 

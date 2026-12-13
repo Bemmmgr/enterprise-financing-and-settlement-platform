@@ -134,7 +134,7 @@ flowchart TD
 | 消息 | Kafka；JSON | D-12、D-62 |
 | 模块边界检查 | Spring Modulith 的模块校验（只用校验，不用其事件发布功能） | D-67 |
 | 前端 | React + TypeScript + Vite | D-13 |
-| 测试 | JUnit 5、Testcontainers（PostgreSQL、Kafka）、Awaitility（异步断言） | D-67 |
+| 测试 | JUnit Jupiter 6（JUnit Platform，版本随 Spring Boot BOM）、Testcontainers（PostgreSQL、Kafka）、Awaitility（异步断言） | D-67、D-73 |
 | 构建与交付 | Gradle 多项目（Kotlin DSL）；Docker Compose；GitHub Actions | D-67 |
 | 可观测性（P1） | Spring Boot Actuator + Micrometer；`traceId` 贯穿 REST、Outbox 与 Kafka 信封 | F-86 |
 
