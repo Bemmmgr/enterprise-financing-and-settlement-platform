@@ -9,7 +9,7 @@
 - **Slice**：G4.1
 - **Current**：W-3
 - **Status**：Doing
-- **PR**：—
+- **PR**：[#3](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/3)
 - **Next**：配置测试依赖后，由用户亲写 Java 冒烟测试（C），再仿写 Kotlin 测试（B）。每个手写点完成后执行 `CONTINUE W-3`。
 
 状态 · Status：`Todo` 尚未确认范围 · `Doing` 已确认范围并开出 Draft PR · `Review` 待审查与合并 · `Done` 已合并。
@@ -24,7 +24,7 @@
 | W-0 | 工作流基线（直接提交 main） | Done | — |
 | W-1 | Gradle 多项目 | Done | [#1](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/1) |
 | W-2 | docker-compose：PostgreSQL ×2 库（迁移与应用账号）、Kafka | Done | [#2](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/2) |
-| W-3 | CI，并设为 main 的必需检查 | Doing | — |
+| W-3 | CI，并设为 main 的必需检查 | Doing | [#3](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/3) |
 | W-4 | 11 个模块包结构 + Modulith 校验 | Todo | — |
 | W-5 | Flyway 建表、约束、种子数据 | Todo | — |
 | W-6 | 登录、JWT、租户过滤、服务令牌 | Todo | — |
