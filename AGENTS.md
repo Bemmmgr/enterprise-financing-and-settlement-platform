@@ -105,6 +105,7 @@ EFSP：欧洲 Approved Payables Finance（反向保理）平台。Java / Spring 
 - **标签**：切片验收通过后在 `main` 上打 `g4.N-pass` 并推送。
 - **出错**：不改写 `main` 历史；用新的 `fix/` 分支或 `git revert` 修复。
 - 不提交 `.env`、凭证或构建产物。
+- **语言 · Language**：提交信息、PR 标题与描述、验证摘要等对外内容一律用英文；PR 的 Explain-back 一节由用户本人用英文撰写，Agent 不代写；`.scratch/` 过程稿与对话用中文；`docs/` 内部设计文档保持中英对照。
 
 ## 8. 验证命令 · Verification commands
 

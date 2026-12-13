@@ -1,47 +1,54 @@
-## 任务 · Task
+<!-- Write the PR in English. The Explain-back section is written by the author, in their own words. -->
 
-- 工作项 · Work item：W-
-- 依据 · References：（G3 04 §6 的完成标志；相关 I / X / D 编号）
-- 范围 · Scope：做 … / 不做 …
-- 学习模式 · Learning mode：（按部分写，如：BusinessCalendar A → B；接口 S）
+## Task
 
-## 验证证据 · Evidence
+- Work item: W-
+- References: (done criteria in G3 04 §6; related I / X / D IDs)
+- Scope: in … / out …
+- Learning mode: (per part, e.g. BusinessCalendar A → B; endpoint S)
+
+## Evidence
 
 ```
-（命令与结果，如 ./gradlew check）
+(commands and real output, e.g. ./gradlew check)
 ```
 
-| 不变量 / 异常 · ID | 测试 · Test |
+| Invariant / exception | Test |
 |---|---|
 | | |
 
-## 验收 · Acceptance
+## Acceptance
 
-- 完成标志（G3 04 §6）：
-- 结论：达到 / 部分达到（说明缺什么、为什么）
+- Done criteria (G3 04 §6):
+- Verdict: met / partly met (what is missing and why)
 
-## 讲解 · Explain-back
+## Consensus summaries
 
-核心学习任务必填；脚手架类简述配置与依赖即可。
+- Brief:
+- Code:
 
-- 保证了什么：
-- 靠什么保证（唯一约束 / 条件更新 / 锁顺序 / 事务边界）：
-- 中途崩溃或重复执行会怎样：
+## Explain-back
 
-## AI 参与 · AI involvement
+Required for core learning items; for scaffolding, a short note on configuration and dependencies is enough.
 
-- Agent 做了什么：
-- 我自己实现的部分：
+- What it guarantees:
+- What enforces it (unique constraint / conditional update / lock order / transaction boundary):
+- What happens on a crash or a retry:
 
-## 审查与复盘 · Review and retrospective
+## AI involvement
 
-- 审查发现及处理：
-- 我原来理解错的地方（可选）：
+- What the agents did:
+- What I implemented myself:
 
-## 检查 · Checklist
+## Review and retrospective
 
-- [ ] CI 通过
-- [ ] 没有为了通过测试而削弱断言
-- [ ] 范围、决策或契约有变化时，已经用户确认并登记
-- [ ] progress.md 已在本分支更新（该行状态、Now）
-- [ ] 没有提交密钥或 `.env`
+- Review findings and how they were resolved:
+- What I had misunderstood (optional):
+
+## Checklist
+
+- [ ] CI passes
+- [ ] No assertions weakened to make tests pass
+- [ ] Scope, decision or contract changes confirmed by the user and recorded
+- [ ] `progress.md` updated on this branch (row status, Now)
+- [ ] No secrets or `.env` committed
