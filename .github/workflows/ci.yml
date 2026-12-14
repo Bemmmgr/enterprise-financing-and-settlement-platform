@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A shared group can replace pending runs, so keep every main push independent.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     name: EFSP Build and Test
@@ -113,11 +118,13 @@ jobs:
       - name: Verify database permissions
         run: sh infrastructure/verify-db-permissions.sh
 
-      - name: Show service status on failure
+      - name: Show service status and logs on failure
         if: failure()
         run: |
           if [ -f infrastructure/.env ]; then
-            docker compose -p efsp --env-file infrastructure/.env -f infrastructure/docker-compose.yml ps -a
+            compose=(docker compose -p efsp --env-file infrastructure/.env -f infrastructure/docker-compose.yml)
+            "${compose[@]}" ps -a
+            "${compose[@]}" logs --no-color --tail=200
           fi
 
       - name: Shut down Compose and remove temporary credentials
