@@ -7,10 +7,10 @@
 ## 当前 · Now
 
 - **Slice**：G4.1
-- **Current**：W-3
+- **Current**：W-4
 - **Status**：Todo
 - **PR**：—
-- **Next**：`PREPARE W-3`，按 G3 04 §6 和 D-67 准备 GitHub Actions CI 与 main 必需检查方案。
+- **Next**：`PREPARE W-4`，按 G3 01 §3–§4 规划 11 个模块的包结构与 Spring Modulith 校验测试。
 
 状态 · Status：`Todo` 尚未确认范围 · `Doing` 已确认范围并开出 Draft PR · `Review` 待审查与合并 · `Done` 已合并。
 切片“进行中”只表示阶段已启动，其中任何 W 项仍须先经 Prepare 确认才能开工。
@@ -24,7 +24,7 @@
 | W-0 | 工作流基线（直接提交 main） | Done | — |
 | W-1 | Gradle 多项目 | Done | [#1](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/1) |
 | W-2 | docker-compose：PostgreSQL ×2 库（迁移与应用账号）、Kafka | Done | [#2](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/2) |
-| W-3 | CI，并设为 main 的必需检查 | Todo | — |
+| W-3 | CI，并设为 main 的必需检查 | Done | [#3](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/3) |
 | W-4 | 11 个模块包结构 + Modulith 校验 | Todo | — |
 | W-5 | Flyway 建表、约束、种子数据 | Todo | — |
 | W-6 | 登录、JWT、租户过滤、服务令牌 | Todo | — |
@@ -40,6 +40,15 @@
 | W-14 | S-01 到 ACTIVE、S-06、G4.1 不变量测试 | Todo | — |
 
 G4.1 验收通过后打标签 `g4.1-pass`，再在本表追加 G4.2 的工作项（从 W-15 起）。
+
+## 跟踪项 · Follow-up
+
+**W-3 C-1 · 外部依赖下载失败 / Dependency download failures**（Maven Central HTTP 429、`Resource missing`）
+
+- 在 [PR #3](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/3) 记录合并后首次 main 构建的 Gradle 缓存写入结果。后续 PR 按提交、按 job 记录首次结果、缓存命中情况和重跑次数，下载失败时注明来源和错误。
+- 若连续两个不同提交均因外部下载导致 Compose 首次运行失败，或连续两个不同提交的 Build 均命中缓存却仍因外部下载首次失败，由用户决定是否单独立项改进缓存。
+
+Record the first main build's Gradle cache write in PR #3. For each subsequent PR commit, record each job's first result, cache hit or miss, rerun count and any download error with its source. Ask the owner to consider a separate caching task if two consecutive distinct commits both fail on the first Compose attempt due to downloads, or both fail on the first Build attempt due to downloads despite cache hits.
 
 ## 切片 · Slices
 
