@@ -36,7 +36,7 @@ flowchart LR
 | `frontend` | React + TypeScript | 四方操作台；以交易详情页为核心（D-13） |
 | `efsp-core` | Java + Spring Boot | 全部业务规则、资金记录、对账、异常；资金一致性边界（D-10） |
 | `funder-simulator` | Kotlin + Spring Boot | 模拟资金方：执行付款、回执、查询、原子作废、账户流水、故障注入（D-11、D-42、D-55） |
-| `postgres` | PostgreSQL | 两个数据库：`efsp_core`、`funder_sim`；每个库一个迁移账号（表所有者，Flyway 使用）和一个应用账号（运行时，最小权限） |
+| `postgres` | PostgreSQL | 两个数据库：`efsp_core`、`funder_sim`；每个库一个迁移账号（表所有者，Flyway 使用）和一个应用账号（运行时，最小权限）；迁移由一次性任务执行，应用容器不持有迁移凭证（D-74） |
 | `kafka` | Kafka（单 broker，KRaft） | 付款指令与回执；至少一次投递 |
 
 本地与演示环境用 Docker Compose 一键启动。
@@ -83,6 +83,7 @@ flowchart TD
 | `credit`、`ledger` 是叶子模块，不依赖 `financing` | 资金核心不了解业务流程，只保证数值正确 |
 | `payment` 收到回执后发布进程内事件 `PaymentExecuted` / `PaymentFailed`，由 `financing` 在**同一事务内**同步处理。实现可用同步 `@EventListener` 或符合依赖规则的同步调用，W-11 准备阶段确定；禁止异步监听器（含 Spring Modulith 的 `@ApplicationModuleListener`）与 `REQUIRES_NEW` | 避免 `payment → financing` 的反向依赖，又不打破原子性 |
 | 所有模块通过 `shared` 写 Outbox | Outbox 记录与业务变更同事务 |
+| 跨模块读取用批量只读接口，编排层组装；不跨 schema JOIN（D-74） | 避免 N+1，守住模块边界；按派生值筛选的报表走 F-87 读模型 |
 
 模块边界在 G4 用架构测试检查（如 Spring Modulith 或 ArchUnit，步骤 6 定）。
 
@@ -218,7 +219,7 @@ efsp/
 | `simulatedExecutionDelay`（资金方） | 2 秒 | 模拟执行耗时；故障注入可改 |
 | `outboxPollInterval` | 1 秒 | Outbox 发布器轮询间隔 |
 | `recoveryScanInterval` | 30 秒 | 各恢复任务的扫描间隔 |
-| `idempotencyRetention` | 24 小时 | 幂等记录保留时长 |
+| `idempotencyRetention` | 24 小时 | 幂等记录的最短保留时长；清理前记录照常生效（D-74） |
 | `userTokenTtl` / `serviceTokenTtl` | 30 分钟 / 5 分钟 | 令牌有效期 |
 
-时间规则：营业日一律用 `BusinessCalendar` 计算，不用 `plusDays(N)`；executeBy 由资金方数据库时钟判定（D-55）；所有时间点以 UTC 存储。
+时间规则：营业日一律用 `BusinessCalendar` 计算，不用 `plusDays(N)`；核心的业务时间与领取租约一律取自注入的 `Clock`，以参数传入 SQL，不用 `now()` 做业务判断（D-74）；executeBy 由资金方数据库时钟判定（D-55）；所有时间点以 UTC 存储。

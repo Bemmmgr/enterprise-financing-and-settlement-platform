@@ -90,6 +90,8 @@ SKIP LOCKED 只在领取事务内有效，提交后锁即释放，因此需要�
 
 例：实例 A 领取后卡住，租约过期；实例 B 重新领取并完成。A 恢复后用旧的 `claim_token` 写回，条件不满足，写回被拒绝，不会覆盖 B 的结果。
 
+租约时间（`claim_expires_at` 的写入与比较）取自注入的 `Clock`，以参数传入 SQL（D-74）。
+
 领取标记的作用是减少重复劳动、阻止过期领取者写回；业务正确性仍由状态条件、幂等操作和事务保证。它不是分布式的“恰好一次”机制。
 
 任务可以被重复触发；正确性不依赖“只有一个实例”。失败留给下次扫描，达到阈值生成异常件。扫描间隔与阈值见 [01 §12](01-architecture.md)。
@@ -117,7 +119,7 @@ SKIP LOCKED 只在领取事务内有效，提交后锁即释放，因此需要�
 | # | 步骤 · Step | 机制 · Mechanism | 失败时 |
 |---|---|---|---|
 | 1 | 校验报价属于该供应商 | 资源级授权（A-3） | 404 |
-| 2 | 报价 ISSUED → ACCEPTED | 条件更新 `WHERE status='ISSUED' AND valid_until > now()` | 0 行 → 拒绝（已过期或已被接受，I-02、I-14） |
+| 2 | 报价 ISSUED → ACCEPTED | 条件更新 `WHERE status='ISSUED' AND valid_until > :now`（`:now` 取自注入的 `Clock`，D-74） | 0 行 → 拒绝（已过期或已被接受，I-02、I-14） |
 | 3 | 权威资格检查 | 读取入驻、发票、承诺、期限 | 拒绝并说明原因 |
 | 4 | 发票 OPEN → IN_FINANCING | 条件更新 `WHERE status='OPEN'` | 0 行 → 拒绝（已被占用或已撤回） |
 | 5 | 建立占用 | 插入 `invoice_encumbrance`；部分唯一索引 `UNIQUE(invoice_id) WHERE status='ACTIVE'` | 唯一冲突 → 拒绝（I-01） |

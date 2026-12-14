@@ -3,7 +3,7 @@
 > 唯一的决策来源。其他文档引用编号，不重复论证。修改已定决策时，新增一条并把旧条目标为“已取代”。
 > The single source of decisions. Other docs cite IDs. To change a decision, add a new entry and mark the old one superseded.
 >
-> **更新 · Updated**：2026-11-24（O-01–O-03 已关闭；G2 审阅决定 D-35–D-46；v1.0.1 澄清 D-47–D-49；G3 决策 D-50 起；2026-11-30 工程流程 D-69–D-70、审查修正 D-71、D-72；测试框架 D-73）｜ 整合了 2026-10 的决策日志 v7、G1 决策 G1-D01–D07，以及 2026-11-19 / 11-24 的基线讨论。
+> **更新 · Updated**：2026-11-24（O-01–O-03 已关闭；G2 审阅决定 D-35–D-46；v1.0.1 澄清 D-47–D-49；G3 决策 D-50 起；2026-11-30 工程流程 D-69–D-70、审查修正 D-71、D-72；测试框架 D-73；运行期取舍 D-74）｜ 整合了 2026-10 的决策日志 v7、G1 决策 G1-D01–D07，以及 2026-11-19 / 11-24 的基线讨论。
 
 状态 · Status：`已定 Decided` · `提议 Proposed` · `待定 Open` · `已取代 Superseded`
 
@@ -100,6 +100,7 @@
 | D-71 | G2 / G3 审查修正：① CC-3 改为按融资状态检查已购应收：ACCEPTED / PAYMENT_PENDING 无执行过账；ACTIVE / PARTIALLY_REPAID 余额 > 0；CLOSED 余额 = 0；REJECTED_BY_FUNDER / PAYMENT_FAILED 无执行过账（02 §0.2a）。② V1 回款导入只接受 CREDIT 流水；DEBIT 不生成 BankTransaction 或分录，只计数；游标越过已分类和已跳过的行；导入结果记录扫描、导入、重复、跳过 DEBIT、错误数。这是 V1 回款导入器的范围，不表示资金方账户没有出账（02 D.1）。③ 人工分配：P1 提供最小人工分配接口，运营从异常队列调用（X-70）；P2 提供完整工作台（F-67） | 已定 2026-11-30 |
 | D-72 | 外部审查修正：① 幂等记录是业务事务的第一条语句，用 `INSERT … ON CONFLICT DO NOTHING` 占位；影响 0 行则读取已提交记录并比对请求摘要；成功时提交前写入响应；回滚时占位一起回滚（G3 03 §6.3）。② 付款指令标记 DISPATCHED 只在仍为 CREATED 时生效；回执可先到，CREATED 可直接前进到更高状态（G3 02 C.4，G2 04）。③ 同一事务锁同表多行时按主键升序（G3 02 §0.2）。④ 期限检查：`businessDaysBetween(executeByDate, adjustedDueDate) > noticeLeadBusinessDays`，其中 `executeByDate` = `addBusinessDays(plannedPaymentDate, executionWindowBusinessDays)`（Europe/Amsterdam 业务日），`adjustedDueDate` 为按 F-23 顺延后的到期日；报价、接受、资金方决定三处检查，决定时用已锁定的计划付款日；`minTenorDays` 默认 20 天。⑤ 到期日顺延并入 F-23（P0）。⑥ `faceValue` 为含税应付总额；审计只存用户 ID 与角色 | 已定 2026-12-11 |
 | D-73 | 测试框架改为 JUnit Jupiter 6（JUnit Platform），具体版本随 Spring Boot BOM，不单独声明。理由：Spring Framework 7.0 起 `SpringExtension` 要求 Jupiter 6.0 以上，D-67 的“JUnit 5”与已锁定的 Spring Boot 4.2 不兼容；降级 Boot 代价过大。取代 D-67 中关于测试框架的部分（G3 01 §8）。W-3 准备阶段发现 | 已定 2026-12-13 |
+| D-74 | 运行期架构取舍（外部审查后定稿）：① **迁移凭证**：Flyway 由一次性迁移任务执行（与 `kafka-init` 同构），应用容器只持有应用账号，任何时候不接触迁移凭证；具体做法（同一镜像加迁移配置，或 Flyway 官方镜像）在 W-5 准备阶段确定。② **时钟**：核心的业务时间一律取自注入的 `Clock`，以参数传入 SQL（如 `valid_until > :now`），核心 SQL 不用 `now()` 做业务判断；领取租约（`claim_expires_at`）同样取自 `Clock`，正确性仍由 `claim_token` 与状态条件保证；资金方判定 executeBy 仍按 D-55 用自己的数据库时钟。③ **跨模块读**：模块提供批量只读接口，编排层批量取数后在内存组装，避免 N+1；不跨 schema JOIN；需要按派生值（如未清偿金额）筛选、排序的报表走 F-87 读模型。④ **热表保留**：`idempotencyRetention` 是最短保留期，清理前的记录照常参与 D-72 的判断，不承诺过期后可用同一键发不同请求；`processed_message` 若要清理，保留期必须长于对应 Kafka 主题的保留期；V1 不做这两张表的清理任务。⑤ **前端异步状态**：交易处于过渡状态（ACCEPTED、PAYMENT_PENDING）时按固定间隔轮询详情接口，进入稳定状态即停止；V1 不用 SSE / WebSocket，保持核心无状态、可多实例。⑥ **已识别、留到对应 W 项决定**：定时任务分池（Outbox 与外部 HTTP 恢复任务分开）、HTTP 连接与读取超时写入 01 §12、停机时开启 `spring.task.scheduling.shutdown.await-termination` 并设等待时长（W-9；Web 优雅停机自 Boot 3.4 起默认开启）；nginx 同源反代 `/api` 与多实例负载均衡（G4.2）；浏览器访问令牌只存内存、短有效期，代价是刷新页面需重新登录，生产可补 HttpOnly 刷新 Cookie 或 BFF（W-6 / W-12a）；`POST /invoice-batches` 与 `POST /quote-acceptances` 设单批条数上限（参数进 01 §12，超限 400，请求体过大 413，对应 W 项）；Liveness / Readiness 分离、W3C `traceparent`、可选观测容器与业务指标（G4.3）。理由：都不引入新组件，只把已有设计在运行期的缺口落定 | 已定 2026-12-14 |
 
 ## 4. 待定 · Open
 
