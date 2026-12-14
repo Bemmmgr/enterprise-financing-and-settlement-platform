@@ -1,0 +1,129 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: EFSP Build and Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          check-latest: true
+
+      - name: Validate the Wrapper and set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          validate-wrappers: true
+          cache-provider: basic
+          cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
+
+      - name: Show build environment
+        run: |
+          docker version
+          java -version
+          ./gradlew --version
+
+      - name: Build and test both services
+        run: ./gradlew --no-daemon --no-build-cache --info build
+
+      - name: Require executed tests in each service
+        shell: python
+        run: |
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          for module in ("backend", "services/funder-simulator"):
+              results = Path(module) / "build/test-results/test"
+              totals = dict.fromkeys(("tests", "failures", "errors", "skipped"), 0)
+              for report in results.glob("TEST-*.xml"):
+                  suite = ElementTree.parse(report).getroot()
+                  for key in totals:
+                      totals[key] += int(suite.attrib[key])
+              print(module, totals)
+              if totals["tests"] < 1 or any(totals[key] for key in ("failures", "errors", "skipped")):
+                  raise SystemExit(f"Invalid test results for {module}")
+
+  compose:
+    name: EFSP Compose Smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate the Wrapper before building application images
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          min-wrapper-count: 1
+          allow-snapshots: false
+
+      - name: Generate temporary database credentials
+        shell: python
+        run: |
+          import os
+          import secrets
+          from pathlib import Path
+
+          directory = Path("infrastructure")
+          os.umask(0o077)
+          with (directory / ".env").open("x") as output:
+              for line in (directory / ".env.example").read_text().splitlines():
+                  if line.endswith("_PASSWORD="):
+                      password = secrets.token_hex(32)
+                      print(f"::add-mask::{password}")
+                      line += password
+                  print(line, file=output)
+
+      - name: Start the stack and verify health and topic initialization
+        run: |
+          efsp_compose() {
+            docker compose -p efsp --env-file infrastructure/.env -f infrastructure/docker-compose.yml "$@"
+          }
+          docker compose version
+          efsp_compose config -q
+          efsp_compose up -d --build --wait --wait-timeout 240
+          efsp_compose ps -a
+          for service in postgres kafka efsp-core funder-simulator frontend; do
+            id=$(efsp_compose ps -a -q "$service")
+            state=$(docker inspect -f '{{.State.Status}}/{{.State.Health.Status}}' "$id")
+            echo "$service: $state"
+            test "$state" = running/healthy
+          done
+          id=$(efsp_compose ps -a -q kafka-init)
+          state=$(docker inspect -f '{{.State.Status}}/{{.State.ExitCode}}' "$id")
+          echo "kafka-init: $state"
+          test "$state" = exited/0
+
+      - name: Verify database permissions
+        run: sh infrastructure/verify-db-permissions.sh
+
+      - name: Show service status on failure
+        if: failure()
+        run: |
+          if [ -f infrastructure/.env ]; then
+            docker compose -p efsp --env-file infrastructure/.env -f infrastructure/docker-compose.yml ps -a
+          fi
+
+      - name: Shut down Compose and remove temporary credentials
+        if: always()
+        run: |
+          if [ -f infrastructure/.env ]; then
+            trap 'rm -f infrastructure/.env' EXIT
+            docker compose -p efsp --env-file infrastructure/.env -f infrastructure/docker-compose.yml down
+          fi
