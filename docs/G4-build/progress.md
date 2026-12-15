@@ -9,7 +9,7 @@
 - **Slice**：G4.1
 - **Current**：W-4
 - **Status**：Doing
-- **PR**：—
+- **PR**：[#4](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/4)
 - **Next**：完成模块声明后，由用户亲写 `ApplicationModulesTests` 的两项测试（C），再执行 `CONTINUE W-4`。
 
 状态 · Status：`Todo` 尚未确认范围 · `Doing` 已确认范围并开出 Draft PR · `Review` 待审查与合并 · `Done` 已合并。
@@ -25,7 +25,7 @@
 | W-1 | Gradle 多项目 | Done | [#1](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/1) |
 | W-2 | docker-compose：PostgreSQL ×2 库（迁移与应用账号）、Kafka | Done | [#2](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/2) |
 | W-3 | CI，并设为 main 的必需检查 | Done | [#3](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/3) |
-| W-4 | 11 个模块包结构 + Modulith 校验 | Doing | — |
+| W-4 | 11 个模块包结构 + Modulith 校验 | Doing | [#4](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/4) |
 | W-5 | Flyway 建表、约束、种子数据 | Todo | — |
 | W-6 | 登录、JWT、租户过滤、服务令牌 | Todo | — |
 | W-12a | 前端：登录页 | Todo | — |
