@@ -50,14 +50,14 @@ flowchart LR
 | `identity` | 用户、机构、令牌、租户范围 | Organization, User |
 | `program` | 项目参数、供应商入驻 | Program, SupplierEnrollment |
 | `receivables` | 发票接入、承诺、占用 | ImportBatch, Invoice, InvoiceEncumbrance |
-| `pricing` | 定价版本、报价、营业日计算 | PricingVersion, Quote, BusinessCalendar |
+| `pricing` | 定价版本、报价、贴息与期限规则 | PricingVersion, Quote |
 | `financing` | 融资生命周期、资金方决定、转让与通知、到期状态 | Financing, FunderDecision, Assignment, AssignmentNotice |
 | `credit` | 额度上限与预留 | CreditFacility, CreditReservation |
 | `payment` | 付款指令、回执、查询与作废（Funder Integration Adapter） | PaymentInstruction, PaymentStatusReport |
 | `ledger` | 运营分录与余额 | FinancialRecord（分录组、分录） |
 | `reconciliation` | 流水导入、归属、分配 | BankTransaction, Allocation |
 | `operations` | 异常件、审计、定时任务调度 | ExceptionCase, AuditEntry |
-| `shared` | 金额、币种、时间、Outbox 基础设施 | — |
+| `shared` | 金额、币种、时间、营业日历（`BusinessCalendar`，纯日期运算，D-75）、Outbox 基础设施 | — |
 
 ## 4. 模块依赖 · Dependencies
 
@@ -68,6 +68,7 @@ flowchart TD
   financing --> credit
   financing --> payment
   financing --> ledger
+  financing --> program
   reconciliation --> financing
   reconciliation --> ledger
   pricing --> program
@@ -83,6 +84,9 @@ flowchart TD
 | `credit`、`ledger` 是叶子模块，不依赖 `financing` | 资金核心不了解业务流程，只保证数值正确 |
 | `payment` 收到回执后发布进程内事件 `PaymentExecuted` / `PaymentFailed`，由 `financing` 在**同一事务内**同步处理。实现可用同步 `@EventListener` 或符合依赖规则的同步调用，W-11 准备阶段确定；禁止异步监听器（含 Spring Modulith 的 `@ApplicationModuleListener`）与 `REQUIRES_NEW` | 避免 `payment → financing` 的反向依赖，又不打破原子性 |
 | 所有模块通过 `shared` 写 Outbox | Outbox 记录与业务变更同事务 |
+| 所有模块可依赖 `shared`；依赖不传递（如 `reconciliation → financing → credit` 不等于允许 `reconciliation → credit`） | 每条边都要显式声明、可审查 |
+| 报价取数由 `financing` 编排：读取发票、正式承诺、入驻与项目参数后，把定价所需的值传给 `pricing`；`pricing` 不读发票。接受与资金方决定各自重新读取权威数据（D-39、D-75） | 少一条依赖，三处检查共用取数路径 |
+| `operations` 订阅 `financing`、`payment`、`reconciliation` 发布的同步业务事件，写审计与异常件；可调用它们的公开恢复入口进行调度；业务模块不引用 `operations`（D-75） | 审计与异常件和业务变更同事务，且不成环 |
 | 跨模块读取用批量只读接口，编排层组装；不跨 schema JOIN（D-74） | 避免 N+1，守住模块边界；按派生值筛选的报表走 F-87 读模型 |
 
 模块边界在 G4 用架构测试检查（如 Spring Modulith 或 ArchUnit，步骤 6 定）。
@@ -98,7 +102,7 @@ flowchart TD
 | 付款指令与回执 | `payment` | 只读 |
 | 分录 | `ledger` | 只能通过 post(分录组) 接口追加 |
 | 流水、分配 | `reconciliation` | 只读 |
-| 异常件、审计 | `operations` | 各模块通过接口创建 |
+| 异常件、审计 | `operations` | 业务模块在当前事务内同步发布公开业务事件，`operations` 在同一线程、同一事务内写入；写入失败则整个业务事务回滚；禁止异步监听、提交后补写与 `REQUIRES_NEW`（D-75） |
 | 付款执行记录 | **Funder Simulator**（独立数据库） | EFSP 只能通过 Kafka 与 HTTP 契约获知 |
 
 ## 6. 同步与异步 · Sync and async
@@ -195,7 +199,8 @@ efsp/
 | ledger.posting_group、ledger.posting | `UNIQUE(source_key)`；分录只追加（应用账号无 UPDATE / DELETE 权限；迁移由迁移账号执行） | G4.1 |
 | shared.outbox、shared.processed_message、shared.idempotency_record | `processed_message` 主键 = message_id；`UNIQUE(principal, idempotency_key)` | G4.1 |
 | reconciliation.bank_transaction、reconciliation.allocation、reconciliation.statement_import_cursor | `UNIQUE(source_account_id, external_id)`；`CHECK(unallocated_amount >= 0)` | G4.4 |
-| operations.exception_case、operations.audit_entry | 每个对象每种类型最多一个 OPEN：`UNIQUE(subject_type, subject_id, type) WHERE status='OPEN'` | G4.3 起 |
+| operations.audit_entry | 只追加 | G4.1 起（W-5，D-75） |
+| operations.exception_case | 每个对象每种类型最多一个 OPEN：`UNIQUE(subject_type, subject_id, type) WHERE status='OPEN'` | G4.3 起 |
 | **funder_sim**：payment_operation、funder_booking、outbox、account、statement_line | `payment_operation` 主键 = operation_id；`funder_booking UNIQUE(operation_id)`；`statement_line UNIQUE(account_id, external_id)`，`seq` 递增 | G4.1（流水 G4.4） |
 
 采用 O-06 方案 a 时，`credit_facility` 上的检查约束是额度不超限的最后一道防线：即使应用层的条件更新写错，数据库也会拒绝越限的提交。
