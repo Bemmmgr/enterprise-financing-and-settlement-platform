@@ -9,6 +9,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.testcontainers.containers.GenericContainer
+import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.utility.MountableFile
 
 private class Cluster : GenericContainer<Cluster>("postgres:18.7-bookworm")
@@ -28,6 +29,13 @@ internal class DatabaseFixture : AutoCloseable {
         withCopyFileToContainer(
             MountableFile.forHostPath(System.getProperty("efsp.bootstrap"), 0b111101101),
             "/docker-entrypoint-initdb.d/10-bootstrap.sh",
+        )
+        // The port can accept connections while PostgreSQL still rejects queries during startup.
+        waitingFor(
+            Wait.forSuccessfulCommand(
+                "PGPASSWORD=\"\$FUNDER_SIM_MIGRATE_PASSWORD\" " +
+                    "psql -X -w -h 127.0.0.1 -U funder_sim_migrate -d funder_sim -c 'SELECT 1'",
+            ),
         )
         start()
     }
