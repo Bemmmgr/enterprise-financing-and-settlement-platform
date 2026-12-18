@@ -7,10 +7,10 @@
 ## 当前 · Now
 
 - **Slice**：G4.1
-- **Current**：W-4
-- **Status**：Doing
-- **PR**：[#4](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/4)
-- **Next**：完成模块声明后，由用户亲写 `ApplicationModulesTests` 的两项测试（C），再执行 `CONTINUE W-4`。
+- **Current**：W-5
+- **Status**：Todo
+- **PR**：—
+- **Next**：`PREPARE W-5`，按 G3 04 §6 规划 Flyway 建表、约束与种子数据，核对下方 W-4 C-1 的收款人姓名来源。
 
 状态 · Status：`Todo` 尚未确认范围 · `Doing` 已确认范围并开出 Draft PR · `Review` 待审查与合并 · `Done` 已合并。
 切片“进行中”只表示阶段已启动，其中任何 W 项仍须先经 Prepare 确认才能开工。
@@ -25,7 +25,7 @@
 | W-1 | Gradle 多项目 | Done | [#1](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/1) |
 | W-2 | docker-compose：PostgreSQL ×2 库（迁移与应用账号）、Kafka | Done | [#2](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/2) |
 | W-3 | CI，并设为 main 的必需检查 | Done | [#3](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/3) |
-| W-4 | 11 个模块包结构 + Modulith 校验 | Doing | [#4](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/4) |
+| W-4 | 11 个模块包结构 + Modulith 校验 | Done | [#4](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/4) |
 | W-5 | Flyway 建表、约束、种子数据 | Todo | — |
 | W-6 | 登录、JWT、租户过滤、服务令牌 | Todo | — |
 | W-12a | 前端：登录页 | Todo | — |
@@ -49,6 +49,13 @@ G4.1 验收通过后打标签 `g4.1-pass`，再在本表追加 G4.2 的工作项
 - 若连续两个不同提交均因外部下载导致 Compose 首次运行失败，或连续两个不同提交的 Build 均命中缓存却仍因外部下载首次失败，由用户决定是否单独立项改进缓存。
 
 Record the first main build's Gradle cache write in PR #3. For each subsequent PR commit, record each job's first result, cache hit or miss, rerun count and any download error with its source. Ask the owner to consider a separate caching task if two consecutive distinct commits both fail on the first Compose attempt due to downloads, or both fail on the first Build attempt due to downloads despite cache hits.
+
+**[W-4 C-1](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/4) · 模块边界后续核对 / Module boundary follow-up**
+
+- **W-6**：复核“当前主体”抽象。评估由 `shared` 声明只含用户 ID、机构 ID 和角色的接口，由 `identity` 实现，避免各业务模块直接依赖 `identity`。同时核对系统身份和服务令牌。
+  Review whether `shared` should define a current principal interface limited to user ID, organization ID and roles, with `identity` providing the implementation. Check system identities and service tokens as well.
+- **W-5 / W-9**：G3 03 §2 要求收款人姓名和 IBAN，G2 03 §2.1 的入驻字段只显式列出 `payoutIban`。W-5 建表前核实姓名的权威来源，W-9 创建付款指令时复核取值路径。
+  G3 03 §2 requires the payee name and IBAN. G2 03 §2.1 lists only `payoutIban` for payout details. Confirm the authoritative source of the name before defining tables in W-5 and trace it into the payment instruction in W-9.
 
 ## 切片 · Slices
 
