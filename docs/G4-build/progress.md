@@ -9,7 +9,7 @@
 - **Slice**：G4.1
 - **Current**：W-5a
 - **Status**：Doing
-- **PR**：—
+- **PR**：[#5](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/5)
 - **Next**：完成资金方迁移、启动门禁和数据库权限测试后，执行 `VERIFY W-5a`。
 
 状态 · Status：`Todo` 尚未确认范围 · `Doing` 已确认范围并开出 Draft PR · `Review` 待审查与合并 · `Done` 已合并。
@@ -26,7 +26,7 @@
 | W-2 | docker-compose：PostgreSQL ×2 库（迁移与应用账号）、Kafka | Done | [#2](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/2) |
 | W-3 | CI，并设为 main 的必需检查 | Done | [#3](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/3) |
 | W-4 | 11 个模块包结构 + Modulith 校验 | Done | [#4](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/4) |
-| W-5a | 一次性迁移任务框架、资金方库、W-2 权限断言迁入 Testcontainers | Doing | — |
+| W-5a | 一次性迁移任务框架、资金方库、W-2 权限断言迁入 Testcontainers | Doing | [#5](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/5) |
 | W-5b | 核心库表与约束、种子数据、授权、分录只追加（W-5 完成标志） | Todo | — |
 | W-6 | 登录、JWT、租户过滤、服务令牌 | Todo | — |
 | W-12a | 前端：登录页 | Todo | — |
