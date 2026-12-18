@@ -7,15 +7,15 @@ CREATE TABLE sim.account (
 );
 
 CREATE TABLE sim.payment_operation (
-    operation_id text PRIMARY KEY CHECK (btrim(operation_id) <> ''),
+    operation_id text PRIMARY KEY CHECK (operation_id ~ '[^[:space:]]'),
     status text NOT NULL CHECK (status IN ('RECEIVED', 'EXECUTING', 'EXECUTED', 'REJECTED', 'CANCELLED')),
     status_sequence bigint NOT NULL CHECK (status_sequence >= 0),
     request_payload jsonb,
-    financing_ref text,
+    financing_ref text CHECK (financing_ref ~ '[^[:space:]]'),
     amount numeric CHECK (amount > 0 AND amount < 'Infinity'::numeric AND amount = trunc(amount, 2)),
     currency text CHECK (currency = 'EUR'),
-    beneficiary_name text CHECK (btrim(beneficiary_name) <> ''),
-    beneficiary_iban text CHECK (btrim(beneficiary_iban) <> ''),
+    beneficiary_name text CHECK (beneficiary_name ~ '[^[:space:]]'),
+    beneficiary_iban text CHECK (beneficiary_iban ~ '[^[:space:]]'),
     planned_payment_date date,
     execute_by timestamptz,
     remittance_info text,

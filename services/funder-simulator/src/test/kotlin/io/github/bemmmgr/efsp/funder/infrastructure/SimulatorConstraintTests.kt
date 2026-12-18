@@ -44,6 +44,10 @@ class SimulatorConstraintTests {
                 assertThat(app.value("SELECT status FROM sim.payment_operation WHERE operation_id='early'")).isEqualTo("CANCELLED")
                 app.reject("UPDATE sim.payment_operation SET status='RECEIVED' WHERE operation_id='early'", "23514")
                 app.reject(instruction("bad", status = "UNKNOWN"), "23514")
+                app.reject(instruction(" "), "23514")
+                for (field in listOf("FIN-1", "Test Supplier", "PL-test")) {
+                    app.reject(instruction("bad").replace("'$field'", "E' \\t'"), "23514")
+                }
                 for (amount in listOf("-1", "0", "0.001", "'NaN'", "'Infinity'", "NULL")) {
                     app.reject(instruction("bad", amount), "23514")
                 }
