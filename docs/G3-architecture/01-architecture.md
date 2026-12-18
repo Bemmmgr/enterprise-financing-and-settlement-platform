@@ -201,7 +201,10 @@ efsp/
 | reconciliation.bank_transaction、reconciliation.allocation、reconciliation.statement_import_cursor | `UNIQUE(source_account_id, external_id)`；`CHECK(unallocated_amount >= 0)` | G4.4 |
 | operations.audit_entry | 只追加 | G4.1 起（W-5，D-75） |
 | operations.exception_case | 每个对象每种类型最多一个 OPEN：`UNIQUE(subject_type, subject_id, type) WHERE status='OPEN'` | G4.3 起 |
-| **funder_sim**：payment_operation、funder_booking、outbox、account、statement_line | `payment_operation` 主键 = operation_id；`funder_booking UNIQUE(operation_id)`；`statement_line UNIQUE(account_id, external_id)`，`seq` 递增 | G4.1（流水 G4.4） |
+| **funder_sim**：account、payment_operation、funder_booking、outbox、processed_message | `payment_operation` 主键 = operation_id；`funder_booking UNIQUE(operation_id)`；`processed_message` 主键 = message_id（与 operation_id 业务幂等分别防护，D-76） | G4.1 |
+| **funder_sim**：statement_line | `UNIQUE(account_id, external_id)`，`seq` 递增 | G4.4 |
+
+**外键规则（D-76）**：同一 schema 内有明确父记录的关系建外键；跨 schema（跨模块）只存 ID、不建外键，引用正确性由所属模块的公开接口和集成测试保证；两个数据库之间不建外键。
 
 采用 O-06 方案 a 时，`credit_facility` 上的检查约束是额度不超限的最后一道防线：即使应用层的条件更新写错，数据库也会拒绝越限的提交。
 
@@ -214,7 +217,8 @@ efsp/
 | `quoteValidity` | 15 分钟 | 报价生成后可接受的时长 |
 | `executionWindowBusinessDays` | 2 个营业日 | executeBy = 计划付款日 + N 个营业日，当日 23:59:59 Europe/Amsterdam |
 | `graceBusinessDays` | 3 个营业日 | 到期后进入 OVERDUE 前的宽限 |
-| `minTenorDays` / `maxTenorDays` | 20 天 / 项目配置 | 剩余期限的商业范围；通知检查余量另由 D-72 的规则保证 |
+| `minTenorDays` / `maxTenorDays` | 20 天 / 180 天（演示默认，项目可配置，D-76） | 剩余期限的商业范围；通知检查余量另由 D-72 的规则保证 |
+| `staleDays` | 30 天 | 发票批准后超过该天数视为陈旧，不再可融资（演示默认，D-76） |
 | `noticeLeadBusinessDays` | 10 个营业日 | 到期前多少营业日检查通知确认与收款人更新 |
 | `paymentAckTimeout` | 30 秒 | DISPATCHED 后无回执即标记 UNKNOWN 并查询 |
 | `queryRetry` | 30 秒起指数退避，上限 10 分钟，带随机抖动；5 次失败生成异常件，之后按上限间隔继续重试 | 结果未知时的查询 |
@@ -226,5 +230,7 @@ efsp/
 | `recoveryScanInterval` | 30 秒 | 各恢复任务的扫描间隔 |
 | `idempotencyRetention` | 24 小时 | 幂等记录的最短保留时长；清理前记录照常生效（D-74） |
 | `userTokenTtl` / `serviceTokenTtl` | 30 分钟 / 5 分钟 | 令牌有效期 |
+
+演示种子的定价首版 `effectiveFrom` = 2026-01-01（D-76）。
 
 时间规则：营业日一律用 `BusinessCalendar` 计算，不用 `plusDays(N)`；核心的业务时间与领取租约一律取自注入的 `Clock`，以参数传入 SQL，不用 `now()` 做业务判断（D-74）；executeBy 由资金方数据库时钟判定（D-55）；所有时间点以 UTC 存储。

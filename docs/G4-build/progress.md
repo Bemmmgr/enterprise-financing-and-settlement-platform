@@ -10,7 +10,7 @@
 - **Current**：W-5
 - **Status**：Todo
 - **PR**：—
-- **Next**：`PREPARE W-5`，按 G3 04 §6 规划 Flyway 建表、约束与种子数据，核对下方 W-4 C-1 的收款人姓名来源。
+- **Next**：W-5 拆为 W-5a / W-5b（D-76）。先完成 W-5a 的方案确认与实施。
 
 状态 · Status：`Todo` 尚未确认范围 · `Doing` 已确认范围并开出 Draft PR · `Review` 待审查与合并 · `Done` 已合并。
 切片“进行中”只表示阶段已启动，其中任何 W 项仍须先经 Prepare 确认才能开工。
@@ -26,7 +26,8 @@
 | W-2 | docker-compose：PostgreSQL ×2 库（迁移与应用账号）、Kafka | Done | [#2](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/2) |
 | W-3 | CI，并设为 main 的必需检查 | Done | [#3](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/3) |
 | W-4 | 11 个模块包结构 + Modulith 校验 | Done | [#4](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/4) |
-| W-5 | Flyway 建表、约束、种子数据 | Todo | — |
+| W-5a | 一次性迁移任务框架、资金方库、W-2 权限断言迁入 Testcontainers | Todo | — |
+| W-5b | 核心库表与约束、种子数据、授权、分录只追加（W-5 完成标志） | Todo | — |
 | W-6 | 登录、JWT、租户过滤、服务令牌 | Todo | — |
 | W-12a | 前端：登录页 | Todo | — |
 | W-7 | 发票与报价、BusinessCalendar、Idempotency-Key | Todo | — |
@@ -54,8 +55,8 @@ Record the first main build's Gradle cache write in PR #3. For each subsequent P
 
 - **W-6**：复核“当前主体”抽象。评估由 `shared` 声明只含用户 ID、机构 ID 和角色的接口，由 `identity` 实现，避免各业务模块直接依赖 `identity`。同时核对系统身份和服务令牌。
   Review whether `shared` should define a current principal interface limited to user ID, organization ID and roles, with `identity` providing the implementation. Check system identities and service tokens as well.
-- **W-5 / W-9**：G3 03 §2 要求收款人姓名和 IBAN，G2 03 §2.1 的入驻字段只显式列出 `payoutIban`。W-5 建表前核实姓名的权威来源，W-9 创建付款指令时复核取值路径。
-  G3 03 §2 requires the payee name and IBAN. G2 03 §2.1 lists only `payoutIban` for payout details. Confirm the authoritative source of the name before defining tables in W-5 and trace it into the payment instruction in W-9.
+- **W-9**：收款户名来源已由 D-76 确定（入驻 `payoutName`，指令快照 `beneficiaryName`）。W-9 创建付款指令时验证取值路径与快照不随入驻变更。
+  D-76 settles the payee name source (enrollment `payoutName`, snapshotted as `beneficiaryName`). In W-9, verify the lookup path and that the snapshot does not change when enrollment data changes.
 
 ## 切片 · Slices
 

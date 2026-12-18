@@ -88,7 +88,7 @@ Object names are in §2; this section lists non-object concepts. States are defi
 | Organization<br>机构 / 租户 | id, name, type（BUYER / SUPPLIER / FUNDER / OPERATOR）, country | 租户 |
 | User<br>用户 | id, email, organizationId, role | 预置 |
 | Program<br>融资项目 | id, buyerId, funderId, currency, minTenorDays, maxTenorDays, staleDays, graceBusinessDays, executionWindowBusinessDays, noticeLeadBusinessDays, autoAccept, quoteValidityMinutes | 买方 × 资金方，V1 只有一个；参数取值见 D-65 |
-| SupplierEnrollment<br>供应商入驻 | programId, supplierId, status（ACTIVE / SUSPENDED）, payoutIban | 资格与收款账户 |
+| SupplierEnrollment<br>供应商入驻 | programId, supplierId, status（ACTIVE / SUSPENDED）, payoutName, payoutIban | 资格与收款账户；`payoutName` 为银行收款户名，可与机构显示名不同（D-76） |
 
 ### 2.2 发票 · Receivables
 
@@ -120,7 +120,7 @@ Object names are in §2; this section lists non-object concepts. States are defi
 
 | 对象 · Object（中文） | 关键属性 · Key attributes | 说明 · Notes |
 |---|---|---|
-| PaymentInstruction<br>付款指令 | id, operationId, financingId, beneficiaryIban, amount, executeBy, status, executedAt, attempts | operationId 是外部幂等依据（D-15）；终态 EXECUTED / REJECTED / CANCELLED（D-35） |
+| PaymentInstruction<br>付款指令 | id, operationId, financingId, beneficiaryName, beneficiaryIban, amount, executeBy, status, executedAt, attempts | operationId 是外部幂等依据（D-15）；终态 EXECUTED / REJECTED / CANCELLED（D-35）；收款户名与 IBAN 在创建指令时从入驻记录快照，之后不随入驻变更（D-76） |
 | PaymentStatusReport<br>付款回执 | operationId, messageId, externalStatus, reportedAt, receivedAt, rawPayload | 原样保存；messageId 用于消费去重 |
 | BankTransaction<br>账户流水 | id, sourceAccountId, externalId, bookingDate, amount, direction, reference, status（UNALLOCATED / PARTIALLY_ALLOCATED / FULLY_ALLOCATED）, importBatchId | (sourceAccountId, externalId) 唯一，externalId 不假设全局唯一；V1 只导入 CREDIT 流水（D-71）（D-47）；来源为 Funder Simulator 模拟账户（D-42） |
 | Allocation<br>核销分配 | id, bankTransactionId, financingId, amount, method（AUTO / MANUAL）, createdAt | 一笔流水可分配到多笔融资 |

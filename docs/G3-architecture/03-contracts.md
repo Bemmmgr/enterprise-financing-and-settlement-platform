@@ -29,7 +29,7 @@
 | `operationId` | `op-7f3a…` | 稳定唯一，资金方幂等的依据（D-15） |
 | `financingRef` | `FIN-2026-0142` | 仅供追溯 |
 | `amount` | `{"value":"99000.00","currency":"EUR"}` | 接受时锁定的购买价（D-36） |
-| `beneficiary` | `{"name":"Polsteel Sp. z o.o.","iban":"PL…"}` | 来自供应商入驻记录 |
+| `beneficiary` | `{"name":"Polsteel Sp. z o.o.","iban":"PL…"}` | 来自供应商入驻记录的 `payoutName`、`payoutIban`，创建指令时快照，重发不重读（D-76） |
 | `plannedPaymentDate` | `2026-12-01` | 业务日期 |
 | `executeBy` | `2026-12-03T22:59:59Z` | 资金方开始执行的截止时间点（D-55） |
 | `remittanceInfo` | `EFSP FIN-2026-0142` | 付款附言 |
