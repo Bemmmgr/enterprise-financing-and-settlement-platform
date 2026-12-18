@@ -52,16 +52,34 @@ jobs:
           from pathlib import Path
           from xml.etree import ElementTree
 
-          for module in ("backend", "services/funder-simulator"):
+          required = {
+              "backend": {"EfspApplicationTests", "ApplicationModulesTests"},
+              "services/funder-simulator": {
+                  "FunderSimulatorApplicationTests", "DatabaseMigrationTests",
+                  "DatabasePermissionTests", "SimulatorConstraintTests",
+              },
+          }
+          for module, expected in required.items():
               results = Path(module) / "build/test-results/test"
               totals = dict.fromkeys(("tests", "failures", "errors", "skipped"), 0)
+              executed = set()
               for report in results.glob("TEST-*.xml"):
                   suite = ElementTree.parse(report).getroot()
+                  if int(suite.attrib["tests"]) > 0:
+                      executed.add(suite.attrib["name"].split(".")[-1])
                   for key in totals:
                       totals[key] += int(suite.attrib[key])
               print(module, totals)
+              if expected - executed:
+                  raise SystemExit(f"Missing test suites in {module}: {expected - executed}")
               if totals["tests"] < 1 or any(totals[key] for key in ("failures", "errors", "skipped")):
                   raise SystemExit(f"Invalid test results for {module}")
+
+      - name: Exclude Flyway and SQL migrations from the simulator application
+        run: |
+          ./gradlew --no-daemon :funder-simulator:dependencies --configuration runtimeClasspath > "$RUNNER_TEMP/runtime.txt"
+          jar tf services/funder-simulator/build/libs/funder-simulator.jar > "$RUNNER_TEMP/jar.txt"
+          if grep -Ei 'flyway|db/migration/|FAILED' "$RUNNER_TEMP/runtime.txt" "$RUNNER_TEMP/jar.txt"; then exit 1; fi
 
   compose:
     name: EFSP Compose Smoke
@@ -95,13 +113,26 @@ jobs:
                       line += password
                   print(line, file=output)
 
-      - name: Start the stack and verify health and topic initialization
+      - name: Verify the migration gate, recover and check service health
         run: |
           efsp_compose() {
             docker compose -p efsp --env-file infrastructure/.env -f infrastructure/docker-compose.yml "$@"
           }
           docker compose version
           efsp_compose config -q
+          # Only the disposable CI checkout is changed. The simulator must never start.
+          seed=services/funder-simulator/db/migration/V2__seed_account.sql
+          mv "$seed" "$RUNNER_TEMP/seed.sql"
+          trap 'mv "$RUNNER_TEMP/seed.sql" "$seed"' EXIT
+          if efsp_compose up -d --build --wait --wait-timeout 240 funder-simulator; then exit 1; fi
+          efsp_compose logs --no-color funder-migrate | grep -F 'Missing or empty migration: V2__seed_account.sql'
+          id=$(efsp_compose ps -aq funder-migrate)
+          test "$(docker inspect -f '{{.State.Status}}/{{.State.ExitCode}}' "$id")" = exited/1
+          id=$(efsp_compose ps -aq funder-simulator)
+          test "$(docker inspect -f '{{.State.Status}}' "$id")" = created
+          mv "$RUNNER_TEMP/seed.sql" "$seed"
+          trap - EXIT
+
           efsp_compose up -d --build --wait --wait-timeout 240
           efsp_compose ps -a
           for service in postgres kafka efsp-core funder-simulator frontend; do
@@ -110,13 +141,58 @@ jobs:
             echo "$service: $state"
             test "$state" = running/healthy
           done
-          id=$(efsp_compose ps -a -q kafka-init)
-          state=$(docker inspect -f '{{.State.Status}}/{{.State.ExitCode}}' "$id")
-          echo "kafka-init: $state"
-          test "$state" = exited/0
+          for service in kafka-init funder-migrate; do
+            id=$(efsp_compose ps -aq "$service")
+            state=$(docker inspect -f '{{.State.Status}}/{{.State.ExitCode}}' "$id")
+            echo "$service: $state"
+            test "$state" = exited/0
+          done
+          efsp_compose logs --no-color funder-migrate | grep -F 'Flyway OSS Edition 13.15.0'
+          sh infrastructure/verify-db-permissions.sh > "$RUNNER_TEMP/before"
+          cat "$RUNNER_TEMP/before"
+          efsp_compose run --rm --no-deps funder-migrate validate
+          efsp_compose run --rm --no-deps funder-migrate migrate
+          efsp_compose run --rm --no-deps funder-migrate validate
+          sh infrastructure/verify-db-permissions.sh > "$RUNNER_TEMP/after"
+          diff -u "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
 
-      - name: Verify database permissions
-        run: sh infrastructure/verify-db-permissions.sh
+      - name: Verify database credential isolation without printing secrets
+        shell: python
+        run: |
+          import json
+          import subprocess
+
+          def inspect(service):
+              container = subprocess.check_output([
+                  "docker", "compose", "-p", "efsp", "--env-file", "infrastructure/.env",
+                  "-f", "infrastructure/docker-compose.yml", "ps", "-aq", service
+              ], text=True).strip()
+              data = json.loads(subprocess.check_output(["docker", "inspect", container]))[0]
+              env = dict(item.split("=", 1) for item in data["Config"]["Env"])
+              return env, data["Mounts"]
+
+          postgres, _ = inspect("postgres")
+          secrets = {key: value for key, value in postgres.items() if key.endswith("_PASSWORD")}
+          if len(set(secrets.values())) != 5 or not all(secrets.values()):
+              raise SystemExit("Expected five distinct bootstrap secrets")
+          for service, user, prefix in [
+              ("efsp-core", "efsp_core_app", "SPRING_DATASOURCE_"),
+              ("funder-simulator", "funder_sim_app", "SPRING_DATASOURCE_"),
+              ("funder-migrate", "funder_sim_migrate", "FLYWAY_"),
+          ]:
+              env, mounts = inspect(service)
+              expected = user.upper() + "_PASSWORD"
+              if env[prefix + ("USER" if prefix == "FLYWAY_" else "USERNAME")] != user:
+                  raise SystemExit(f"Wrong database role for {service}")
+              if env[prefix + "PASSWORD"] != secrets[expected]:
+                  raise SystemExit(f"Wrong credential for {service}")
+              for key, secret in secrets.items():
+                  if key != expected and any(secret in value for value in env.values()):
+                      raise SystemExit(f"Unexpected credential in {service}")
+              allowed = {"/run-flyway.sh", "/flyway/project/migrations"} if service == "funder-migrate" else set()
+              if {m["Destination"] for m in mounts} != allowed or any(m["RW"] for m in mounts):
+                  raise SystemExit(f"Unexpected mounts for {service}")
+              print(f"{service} uses only {user} credentials")
 
       - name: Show service status and logs on failure
         if: failure()

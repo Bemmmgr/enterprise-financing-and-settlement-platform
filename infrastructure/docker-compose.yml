@@ -2,7 +2,7 @@ name: efsp
 
 x-app: &app
   mem_limit: 640m
-  depends_on:
+  depends_on: &app-dependencies
     postgres:
       condition: service_healthy
     kafka-init:
@@ -41,6 +41,43 @@ services:
       timeout: 5s
       start_period: 30s
       retries: 5
+
+  funder-migrate:
+    image: flyway/flyway:13.15.0@sha256:9066bae496d1a249a5e70d181e6cf9e0cf3541f7aa9c910c9be28c80cae2e824
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/funder_sim
+      FLYWAY_USER: funder_sim_migrate
+      FLYWAY_PASSWORD: ${FUNDER_SIM_MIGRATE_PASSWORD:?set FUNDER_SIM_MIGRATE_PASSWORD in .env}
+      FLYWAY_LOCATIONS: filesystem:/flyway/project/migrations
+      FLYWAY_DEFAULT_SCHEMA: flyway_meta
+      FLYWAY_SCHEMAS: flyway_meta
+      FLYWAY_CREATE_SCHEMAS: "true"
+      FLYWAY_VALIDATE_ON_MIGRATE: "true"
+      FLYWAY_VALIDATE_MIGRATION_NAMING: "true"
+      FLYWAY_FAIL_ON_MISSING_LOCATIONS: "true"
+      FLYWAY_BASELINE_ON_MIGRATE: "false"
+      FLYWAY_OUT_OF_ORDER: "false"
+      FLYWAY_CLEAN_DISABLED: "true"
+      FLYWAY_CONNECT_RETRIES: "3"
+    volumes:
+      - type: bind
+        source: ./postgres/run-flyway.sh
+        target: /run-flyway.sh
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../services/funder-simulator/db/migration
+        target: /flyway/project/migrations
+        read_only: true
+        bind:
+          create_host_path: false
+    entrypoint: ["/bin/sh", "/run-flyway.sh"]
+    command: ["migrate"]
+    restart: "no"
 
   kafka:
     image: apache/kafka:4.4.0
@@ -102,6 +139,10 @@ services:
 
   funder-simulator:
     <<: *app
+    depends_on:
+      <<: *app-dependencies
+      funder-migrate:
+        condition: service_completed_successfully
     build:
       context: ..
       dockerfile: services/funder-simulator/Dockerfile
