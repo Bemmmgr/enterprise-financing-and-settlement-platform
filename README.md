@@ -22,7 +22,7 @@ A European B2B financing and settlement platform for approved payables finance. 
 | `infrastructure/` | Docker Compose、部署配置 | 本地环境 |
 | `contracts/` | 两个服务之间的 JSON Schema 契约 | W-13 接入 |
 
-## 运行本地环境 · W-2
+## 运行本地环境 · Local environment
 
 从仓库根目录执行以下命令。首次运行需要 Docker Desktop 或带 Compose 和 BuildKit 的 Docker Engine。用 Python 3 从模板生成五个独立密码，写入权限为 `0600` 的 `infrastructure/.env`。已有该文件时保留它，直接进入启动步骤。
 
@@ -45,6 +45,7 @@ PY
 ```sh
 dc() { docker compose -p efsp --env-file infrastructure/.env -f infrastructure/docker-compose.yml "$@"; }
 dc config -q
+# For an existing W-2 volume, follow the upgrade steps below first.
 dc up -d --build --wait --wait-timeout 240
 dc ps -a
 sh infrastructure/verify-db-permissions.sh
@@ -55,6 +56,7 @@ sh infrastructure/verify-db-permissions.sh
 | postgres | `127.0.0.1:5432` | 两个应用账号经 TCP 各自登录本库并查询成功 |
 | kafka | `localhost:9094` | 单节点 KRaft broker 响应元数据查询；容器内用 `kafka:9092` |
 | kafka-init | 一次性作业 | 建立两个 3 分区业务主题及对应的单分区 `.dlt`，核对副本数与分区数后退出 0 |
+| funder-migrate | 一次性作业 | PostgreSQL 健康后用 Flyway 13.15.0 迁移资金方库，成功后退出 0 |
 | efsp-core | `127.0.0.1:8080/actuator/health` | 非 root JVM 的 HTTP 和核心库数据源均正常 |
 | funder-simulator | `127.0.0.1:8081/actuator/health` | 非 root JVM 的 HTTP 和资金方库数据源均正常 |
 | frontend | `dc port frontend 80` 显示动态地址 | HTTP 返回 W-2 占位页；W-12a 接入 React |
@@ -63,11 +65,31 @@ sh infrastructure/verify-db-permissions.sh
 
 两个服务分别用 Wrapper 构建 Boot JAR，共享 EFSP 的 Gradle 下载缓存。运行镜像只复制各自的 JAR。Web MVC 提供 HTTP 服务，Actuator 提供健康端点，JDBC starter 和 PostgreSQL 驱动让端点实际检查数据源，容器中的 curl 负责请求该端点。Compose 等待数据库健康和主题初始化成功，再启动应用。
 
+### 资金方迁移与旧卷升级 · Simulator migrations
+
+首次启动应看到五个常驻服务 healthy，`kafka-init` 和 `funder-migrate` 均退出 0。资金方应用还要等待迁移任务成功。核心服务不依赖资金方迁移。迁移失败能阻止新实例启动，已经运行的实例会继续运行。
+
+升级已有 W-2 卷时，先确认项目和数据卷，停用资金方应用，备份数据库并确认可以恢复。保留原来的 `.env`。确认数据库健康后显式迁移，逐步执行，任一步失败就停下。
+
+```sh
+dc stop funder-simulator
+dc up -d --wait --wait-timeout 120 postgres
+dc run --rm --no-deps funder-migrate migrate
+dc run --rm --no-deps funder-migrate validate
+dc up -d --build --wait --wait-timeout 240
+dc ps -a
+sh infrastructure/verify-db-permissions.sh
+```
+
+用 `dc logs funder-migrate` 查看启动任务的错误。检查原密码、[迁移目录](services/funder-simulator/db/migration) 与[入口清单](infrastructure/postgres/run-flyway.sh)。已应用的 SQL 保持不变，修订用新版本，同步更新清单与验证。不要用删卷、clean、baseline 或 repair 跳过错误。两个应用始终使用各自的应用账号，迁移凭证只提供给 PostgreSQL 初始化和对应的一次性任务。
+
 ### 用 IntelliJ 比较数据库权限
 
-数据库卷首次初始化时，`efsp_core_migrate` 和 `funder_sim_migrate` 分别成为对应库的所有者。两个 `_app` 账号各自仅获本库的 CONNECT。W-5 将由迁移账号创建并拥有业务表，按需授予表和序列权限。已有数据卷上的角色保留原密码，单独编辑 `.env` 不会轮换数据库密码。
+数据库卷首次初始化时，`efsp_core_migrate` 和 `funder_sim_migrate` 分别成为对应库的所有者。两个 `_app` 账号初始仅获本库 CONNECT。资金方迁移账号创建私有的 `flyway_meta` 历史表和 `sim` 的五张业务表，授予 `funder_sim_app` 必要的访问权限。例如，应用可以追加模拟记账、更新付款状态，不能修改金额或读取迁移历史。核心库迁移留给 W-5b。已有数据卷上的角色保留原密码，单独编辑 `.env` 不会轮换数据库密码。
 
-先预测应用账号能否连接本库、创建临时表、读取迁移账号新建的表，再在 IntelliJ 的 PostgreSQL 数据源中选择 `efsp_core`，分别用 `efsp_core_app` 和 `efsp_core_migrate` 登录。密码取自本地 `.env` 对应变量。分别执行 `SELECT current_user, current_database()`；用 `BEGIN`、`CREATE TEMP TABLE w02_learn(i int)`、`ROLLBACK` 比较权限。上述权限脚本还会用真实登录验证跨库拒绝及对象级读写拒绝，清理它建立的探针表。
+先预测应用账号能否连接本库、创建临时表、读取迁移账号新建的表，再在 IntelliJ 的 PostgreSQL 数据源中选择 `efsp_core`，分别用 `efsp_core_app` 和 `efsp_core_migrate` 登录。密码取自本地 `.env` 对应变量。分别执行 `SELECT current_user, current_database()`，用 `BEGIN`、`CREATE TEMP TABLE w02_learn(i int)`、`ROLLBACK` 比较权限。
+
+`sh infrastructure/verify-db-permissions.sh` 只读核对实际部署的四个登录、SQL 历史和关键权限。Flyway 的校验计数还包括创建 schema 的内部记录。运行 `./gradlew check` 时，Testcontainers 用临时 PostgreSQL 执行同一份初始化脚本和资金方 SQL，验证跨库拒绝、对象权限、列级更新和数据约束。
 
 ### 停止与保卷重启
 

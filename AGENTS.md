@@ -118,6 +118,9 @@ dc config -q
 dc up -d --build --wait --wait-timeout 240
 dc ps -a
 sh infrastructure/verify-db-permissions.sh
+dc run --rm --no-deps funder-migrate validate
+dc run --rm --no-deps funder-migrate migrate
+dc run --rm --no-deps funder-migrate validate
 dc stop
 dc up -d --wait --wait-timeout 240
 dc ps -a
@@ -125,4 +128,4 @@ sh infrastructure/verify-db-permissions.sh
 dc down
 ```
 
-五个常驻服务应为 healthy，`kafka-init` 应为 Exited (0)。`dc down` 保留项目数据卷。
+五个常驻服务应为 healthy，`kafka-init` 和 `funder-migrate` 均应为 Exited (0)。再次迁移应无待执行版本。升级已有卷前按 README 停用资金方应用并备份。`dc down` 保留项目数据卷。
