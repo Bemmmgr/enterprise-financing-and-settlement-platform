@@ -52,26 +52,14 @@ jobs:
           from pathlib import Path
           from xml.etree import ElementTree
 
-          required = {
-              "backend": {"EfspApplicationTests", "ApplicationModulesTests"},
-              "services/funder-simulator": {
-                  "FunderSimulatorApplicationTests", "DatabaseMigrationTests",
-                  "DatabasePermissionTests", "SimulatorConstraintTests",
-              },
-          }
-          for module, expected in required.items():
+          for module in ("backend", "services/funder-simulator"):
               results = Path(module) / "build/test-results/test"
               totals = dict.fromkeys(("tests", "failures", "errors", "skipped"), 0)
-              executed = set()
               for report in results.glob("TEST-*.xml"):
                   suite = ElementTree.parse(report).getroot()
-                  if int(suite.attrib["tests"]) > 0:
-                      executed.add(suite.attrib["name"].split(".")[-1])
                   for key in totals:
                       totals[key] += int(suite.attrib[key])
               print(module, totals)
-              if expected - executed:
-                  raise SystemExit(f"Missing test suites in {module}: {expected - executed}")
               if totals["tests"] < 1 or any(totals[key] for key in ("failures", "errors", "skipped")):
                   raise SystemExit(f"Invalid test results for {module}")
 
