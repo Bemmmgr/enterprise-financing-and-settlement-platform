@@ -36,8 +36,11 @@ tasks.test {
 
     val bootstrap = rootProject.file("infrastructure/postgres/10-bootstrap.sh")
     val migrations = file("db/migration")
+    val manifest = file("db/migrations.list")
     inputs.file(bootstrap)
     inputs.files(fileTree(migrations))
+    inputs.file(manifest)
     systemProperty("efsp.bootstrap", bootstrap.absolutePath)
     systemProperty("efsp.migrations", migrations.absolutePath)
+    systemProperty("efsp.manifest", manifest.absolutePath)
 }
