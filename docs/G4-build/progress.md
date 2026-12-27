@@ -8,9 +8,9 @@
 
 - **Slice**：G4.1
 - **Current**：W-5b
-- **Status**：Todo
+- **Status**：Doing
 - **PR**：—
-- **Next**：`PREPARE W-5b`。纳入 W-5a 审查 C-2（两库共用迁移入口，各自维护文件清单）和 C-3（`payment_status_report` 保存原始回执原文，供 X-35 查证）。
+- **Next**：按 W-5b brief v2 依次完成五个手写停点，从 V2 的发票占用部分唯一索引开始。 / Follow the five checkpoints in brief v2, starting with the V2 encumbrance index.
 
 状态 · Status：`Todo` 尚未确认范围 · `Doing` 已确认范围并开出 Draft PR · `Review` 待审查与合并 · `Done` 已合并。
 切片“进行中”只表示阶段已启动，其中任何 W 项仍须先经 Prepare 确认才能开工。
@@ -27,7 +27,7 @@
 | W-3 | CI，并设为 main 的必需检查 | Done | [#3](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/3) |
 | W-4 | 11 个模块包结构 + Modulith 校验 | Done | [#4](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/4) |
 | W-5a | 一次性迁移任务框架、资金方库、W-2 权限断言迁入 Testcontainers | Done | [#5](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/5) |
-| W-5b | 核心库表与约束、种子数据、授权、分录只追加（W-5 完成标志） | Todo | — |
+| W-5b | 核心库表与约束、种子数据、授权、分录只追加（W-5 完成标志） | Doing | — |
 | W-6 | 登录、JWT、租户过滤、服务令牌 | Todo | — |
 | W-12a | 前端：登录页 | Todo | — |
 | W-7 | 发票与报价、BusinessCalendar、Idempotency-Key | Todo | — |
