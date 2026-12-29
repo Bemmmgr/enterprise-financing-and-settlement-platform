@@ -1,2 +1,3 @@
 database=efsp_core
 V1__identity_and_program.sql
+V2__receivables_and_pricing.sql
