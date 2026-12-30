@@ -5,3 +5,4 @@ V3__financing_and_credit.sql
 V4__payment_and_messaging.sql
 V5__ledger_and_audit.sql
 V6__seed_demo.sql
+V7__grant_runtime_access.sql
