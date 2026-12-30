@@ -3,14 +3,80 @@ package io.github.bemmmgr.efsp.infrastructure;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import static io.github.bemmmgr.efsp.infrastructure.DatabaseFixture.execute;
 import static io.github.bemmmgr.efsp.infrastructure.DatabaseFixture.values;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class DatabaseMigrationTests {
+    @Test
+    void D76_demoSeedAndExistingMessagesSurviveAnotherMigration() throws SQLException {
+        try (var db = new DatabaseFixture(); var owner = db.owner()) {
+            db.migrations().load().migrate();
+            verifyDemoSeed(owner);
+            var message = UUID.randomUUID();
+            execute(owner, """
+                    INSERT INTO shared.processed_message (message_id, processed_at)
+                    VALUES (?, '2026-10-22T09:00:00Z')
+                    """, message);
+            assertThat(db.migrations().load().migrate().migrationsExecuted).isZero();
+            verifyDemoSeed(owner);
+            assertThat(values(owner, "SELECT message_id FROM shared.processed_message"))
+                    .containsExactly(message.toString());
+        }
+    }
+
+    private static void verifyDemoSeed(Connection owner) throws SQLException {
+        String buyer = "10000000-0000-4000-8000-000000000001";
+        String polsteel = "10000000-0000-4000-8000-000000000002";
+        String baltic = "10000000-0000-4000-8000-000000000003";
+        String funder = "10000000-0000-4000-8000-000000000004";
+        String operator = "10000000-0000-4000-8000-000000000005";
+        String program = "30000000-0000-4000-8000-000000000001";
+        assertThat(values(owner, "SELECT concat_ws('|', id, name, type, country) FROM identity.organization"))
+                .containsExactlyInAnyOrder(buyer + "|Hollandia Distribution|BUYER|NL", polsteel + "|Polsteel|SUPPLIER|PL",
+                        baltic + "|Baltic Coils|SUPPLIER|LT", funder + "|Northbank|FUNDER|NL", operator + "|EFSP|OPERATOR|NL");
+        assertThat(values(owner, "SELECT concat_ws('|', id, organization_id, email, role) FROM identity.app_user"))
+                .containsExactlyInAnyOrder(
+                        "20000000-0000-4000-8000-000000000001|" + buyer + "|anna@hollandia.example|BUYER",
+                        "20000000-0000-4000-8000-000000000002|" + polsteel + "|piotr@polsteel.example|SUPPLIER",
+                        "20000000-0000-4000-8000-000000000003|" + baltic + "|lena@baltic-coils.example|SUPPLIER",
+                        "20000000-0000-4000-8000-000000000004|" + funder + "|mark@northbank.example|FUNDER",
+                        "20000000-0000-4000-8000-000000000005|" + operator + "|ops@efsp.example|OPERATOR");
+        assertThat(values(owner, """
+                SELECT concat_ws('|', id, buyer_id, funder_id, currency, min_tenor_days, max_tenor_days,
+                    stale_days, grace_business_days, execution_window_business_days, notice_lead_business_days,
+                    auto_accept::text, quote_validity_minutes) FROM program.program
+                """)).containsExactly(program + "|" + buyer + "|" + funder + "|EUR|20|180|30|3|2|10|true|15");
+        assertThat(values(owner, """
+                SELECT concat_ws('|', id, program_id, supplier_id, status, payout_name, payout_iban)
+                FROM program.supplier_enrollment
+                """)).containsExactlyInAnyOrder(
+                "40000000-0000-4000-8000-000000000001|" + program + "|" + polsteel
+                        + "|ACTIVE|Polsteel Sp. z o.o.|PL74000000000000000000000001",
+                "40000000-0000-4000-8000-000000000002|" + program + "|" + baltic
+                        + "|ACTIVE|Baltic Coils UAB|LT590000000000000002");
+        assertThat(values(owner, """
+                SELECT concat_ws('|', id, program_id, buyer_id, funder_id, credit_limit, reserved_total, funded_total)
+                FROM credit.credit_facility
+                """)).containsExactly("50000000-0000-4000-8000-000000000001|" + program + "|" + buyer + "|" + funder
+                + "|5000000.00|0|0");
+        assertThat(values(owner, """
+                SELECT concat_ws('|', id, program_id, annual_rate, day_count_basis, effective_from)
+                FROM pricing.pricing_version
+                """)).containsExactly("60000000-0000-4000-8000-000000000001|" + program + "|0.06|ACT/360|2026-01-01");
+        for (String table : List.of("receivables.invoice", "financing.financing", "payment.payment_instruction",
+                "credit.credit_reservation", "ledger.posting_group", "ledger.posting", "operations.audit_entry")) {
+            assertThat(values(owner, "SELECT 1 FROM " + table + " LIMIT 1")).as(table).isEmpty();
+        }
+    }
+
     @Test
     void D76_coreTablesBelongToMigratorAndOnlyReferenceLocalParents() throws SQLException {
         try (var db = new DatabaseFixture(); var owner = db.owner()) {
