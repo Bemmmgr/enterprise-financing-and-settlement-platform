@@ -14,6 +14,164 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class DatabasePermissionTests {
     @Test
+    void I14_runtimeMovesFinancingAndPaymentStateWithoutRewritingFacts() throws SQLException {
+        try (var db = new DatabaseFixture(); var app = db.app()) {
+            db.migrations().load().migrate();
+            var financing = UUID.randomUUID();
+            var facility = UUID.fromString("50000000-0000-4000-8000-000000000001");
+            var version = UUID.fromString("60000000-0000-4000-8000-000000000001");
+            execute(app, """
+                    INSERT INTO financing.financing (id, invoice_id, quote_id, pricing_version_id,
+                        face_value, discount, purchase_price, planned_payment_date, execute_by, locked_at,
+                        repayment_reference, status, maturity_status)
+                    VALUES (?, gen_random_uuid(), gen_random_uuid(), ?, 100000, 1000, 99000, '2026-10-22',
+                        '2026-10-26T22:59:59Z', '2026-10-21T09:05:00Z', 'REF-1', 'ACCEPTED', 'NOT_DUE')
+                    """, financing, version);
+            assertThat(execute(app, "UPDATE financing.financing SET status='APPROVED' WHERE id=?", financing)).isOne();
+            reject(app, "42501", "UPDATE financing.financing SET discount=500, purchase_price=99500 WHERE id=?", financing);
+            assertThat(values(app, """
+                    SELECT concat_ws('|',status,discount,purchase_price) FROM financing.financing WHERE id=?
+                    """, financing)).containsExactly("APPROVED|1000|99000");
+
+            String reserve = """
+                    INSERT INTO credit.credit_reservation (id, facility_id, financing_id, amount, status)
+                    VALUES (gen_random_uuid(), ?, ?, 100000, 'RESERVED')
+                    """;
+            execute(app, reserve, facility, financing);
+            assertThat(reject(app, "23505", reserve, facility, financing).getMessage()).contains("uq_reservation_financing");
+            assertThat(reject(app, "23503", reserve, UUID.randomUUID(), UUID.randomUUID()).getMessage())
+                    .contains("fk_reservation_facility");
+            assertThat(execute(app, """
+                    UPDATE credit.credit_reservation SET status='FUNDED', released_amount=0 WHERE financing_id=?
+                    """, financing)).isOne();
+            reject(app, "42501", "UPDATE credit.credit_reservation SET amount=99999 WHERE financing_id=?", financing);
+            reject(app, "42501", "UPDATE credit.credit_reservation SET financing_id=gen_random_uuid() WHERE financing_id=?",
+                    financing);
+            assertThat(values(app, """
+                    SELECT concat_ws('|',status,amount,released_amount) FROM credit.credit_reservation WHERE financing_id=?
+                    """, financing)).containsExactly("FUNDED|100000|0");
+
+            execute(app, """
+                    INSERT INTO payment.payment_instruction (id, operation_id, financing_id, financing_ref, amount,
+                        currency, beneficiary_name, beneficiary_iban, planned_payment_date, execute_by, remittance_info,
+                        status, created_at)
+                    VALUES (gen_random_uuid(), 'op-1', ?, 'FIN-1', 99000, 'EUR', 'Polsteel Sp. z o.o.', 'PL-test',
+                        '2026-10-22', '2026-10-26T22:59:59Z', 'EFSP FIN-1', 'CREATED', '2026-10-21T09:06:00Z')
+                    """, financing);
+            assertThat(execute(app, """
+                    UPDATE payment.payment_instruction SET status='EXECUTED', status_sequence=3,
+                        executed_at='2026-10-22T09:00:00Z', bank_reference='B-1' WHERE operation_id='op-1'
+                    """)).isOne();
+            for (String change : List.of("operation_id='other'", "beneficiary_name='other'",
+                    "beneficiary_iban='other'", "amount=99999")) {
+                reject(app, "42501", "UPDATE payment.payment_instruction SET " + change + " WHERE operation_id='op-1'");
+            }
+            assertThat(values(app, """
+                    SELECT concat_ws('|',status,bank_reference,beneficiary_name,beneficiary_iban,amount)
+                    FROM payment.payment_instruction WHERE operation_id='op-1'
+                    """)).containsExactly("EXECUTED|B-1|Polsteel Sp. z o.o.|PL-test|99000");
+            assertThat(execute(app, """
+                    INSERT INTO payment.payment_status_report (message_id, operation_id, matched_operation_id,
+                        external_status, status_sequence, reported_at, received_at, raw_payload)
+                    VALUES (gen_random_uuid(), 'op-1', 'op-1', 'ACCEPTED', 1, '2026-10-22T08:00:00Z',
+                        '2026-10-22T09:00:01Z', '{}')
+                    """)).isOne();
+            reject(app, "42501", "SELECT raw_payload FROM payment.payment_status_report");
+        }
+    }
+
+    @Test
+    void D72_runtimeCanCompleteARequestButCannotRewriteItsDigest() throws SQLException {
+        try (var db = new DatabaseFixture(); var app = db.app()) {
+            db.migrations().load().migrate();
+            String reserve = """
+                    INSERT INTO shared.idempotency_record (principal,idempotency_key,request_digest,created_at)
+                    VALUES ('supplier','key-1',?,'2026-10-21T09:00:00Z')
+                    ON CONFLICT (principal,idempotency_key) DO NOTHING
+                    """;
+            app.setAutoCommit(false);
+            assertThat(execute(app, reserve, "digest-1")).isOne();
+            assertThat(execute(app, """
+                    UPDATE shared.idempotency_record SET response_status=201, response_body='{}',
+                        completed_at='2026-10-21T09:00:01Z' WHERE principal='supplier' AND idempotency_key='key-1'
+                    """)).isOne();
+            app.commit();
+            app.setAutoCommit(true);
+            assertThat(execute(app, reserve, "digest-2")).isZero();
+            reject(app, "42501", "UPDATE shared.idempotency_record SET request_digest='digest-2'");
+            assertThat(values(app, """
+                    SELECT concat_ws('|',request_digest,response_status,response_body) FROM shared.idempotency_record
+                    """)).containsExactly("digest-1|201|{}");
+        }
+    }
+
+    @Test
+    void D74_runtimeAccessIsLimitedToExplicitObjectsAndColumns() throws SQLException {
+        try (var db = new DatabaseFixture(); var app = db.app(); var owner = db.owner()) {
+            db.migrations().load().migrate();
+            assertThat(values(app, """
+                    SELECT nspname FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema'
+                    AND has_schema_privilege(oid,'USAGE')
+                    """)).containsExactlyInAnyOrder("identity", "program", "pricing", "receivables", "financing",
+                    "credit", "payment", "ledger", "operations", "shared");
+            assertThat(values(app, "SELECT nspname FROM pg_namespace WHERE has_schema_privilege(oid,'CREATE')"))
+                    .isEmpty();
+            assertThat(values(app, """
+                    SELECT rolname FROM pg_roles WHERE rolname <> current_user AND pg_has_role(oid, 'MEMBER')
+                    """)).isEmpty();
+            assertThat(values(app, """
+                    SELECT oid::regclass FROM pg_class
+                    WHERE CASE WHEN relkind='S' THEN has_sequence_privilege(oid,'USAGE,SELECT,UPDATE') END
+                    """)).isEmpty();
+            assertThat(reject(app, "42501", "SELECT * FROM flyway_meta.flyway_schema_history").getMessage())
+                    .contains("flyway_meta");
+
+            var readOnly = List.of("identity.organization", "identity.app_user", "program.program",
+                    "program.supplier_enrollment", "pricing.pricing_version", "credit.credit_facility");
+            var insertOnly = List.of("shared.processed_message", "payment.payment_status_report");
+            var tables = values(owner, """
+                    SELECT schemaname || '.' || tablename FROM pg_tables
+                    WHERE tableowner=current_user AND schemaname <> 'flyway_meta'
+                    """);
+            assertThat(tables).hasSize(23);
+            for (String table : tables) {
+                var allowed = readOnly.contains(table) ? List.of("SELECT")
+                        : insertOnly.contains(table) ? List.of("INSERT") : List.of("SELECT", "INSERT");
+                assertThat(values(app, """
+                        SELECT p FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE',
+                                                  'REFERENCES','TRIGGER','MAINTAIN']) p
+                        WHERE has_table_privilege(?, p)
+                        """, table)).as(table).containsExactlyInAnyOrderElementsOf(allowed);
+                assertThat(values(app, """
+                        SELECT p FROM unnest(ARRAY['SELECT','INSERT','REFERENCES']) p
+                        WHERE has_any_column_privilege(?, p)
+                        """, table)).as(table).containsExactlyInAnyOrderElementsOf(allowed);
+            }
+            assertThat(values(app, """
+                    SELECT table_schema || '.' || table_name FROM information_schema.column_privileges
+                    WHERE grantee=current_user AND is_grantable='YES'
+                    """)).isEmpty();
+            assertThat(values(app, """
+                    SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                    WHERE c.relowner='efsp_core_migrate'::regrole AND c.relkind='r'
+                      AND has_any_column_privilege(c.oid,'UPDATE')
+                    """)).containsExactlyInAnyOrder("receivables.invoice", "receivables.invoice_encumbrance",
+                    "pricing.quote", "financing.financing", "credit.credit_facility", "credit.credit_reservation",
+                    "payment.payment_instruction", "shared.outbox", "shared.idempotency_record");
+            assertUpdateColumns(app, "financing.financing", "status", "maturity_status", "payment_hold",
+                    "funded_at", "closed_at", "claimed_by", "claim_expires_at", "claim_token");
+            assertUpdateColumns(app, "credit.credit_reservation", "status", "released_amount");
+            assertUpdateColumns(app, "payment.payment_instruction", "status", "status_sequence", "attempts",
+                    "dispatched_at", "last_status_at", "next_query_at", "executed_at", "reason_code",
+                    "bank_reference", "claimed_by", "claim_expires_at", "claim_token");
+            assertUpdateColumns(app, "shared.idempotency_record", "response_status", "response_body", "completed_at");
+            execute(owner, "CREATE TABLE shared.future_table (id uuid)");
+            reject(app, "42501", "SELECT * FROM shared.future_table");
+            reject(app, "42501", "INSERT INTO shared.future_table VALUES (gen_random_uuid())");
+        }
+    }
+
+    @Test
     void I11_eachAppendOnlyTableIndependentlyDeniesDestructivePrivileges() throws SQLException {
         try (var db = new DatabaseFixture(); var app = db.app()) {
             db.migrations().load().migrate();

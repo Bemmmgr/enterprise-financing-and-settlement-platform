@@ -3,18 +3,63 @@ package io.github.bemmmgr.efsp.infrastructure;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 
+import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static io.github.bemmmgr.efsp.infrastructure.DatabaseFixture.execute;
 import static io.github.bemmmgr.efsp.infrastructure.DatabaseFixture.values;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class DatabaseMigrationTests {
+    @Test
+    void D74_existingDataSurvivesUpgradeAndEditedSeedIsRejected(@TempDir Path copy) throws Exception {
+        var scripts = Path.of(System.getProperty("efsp.migrations"));
+        try (var files = Files.list(scripts)) {
+            for (var file : files.toList()) {
+                Files.copy(file, copy.resolve(file.getFileName()));
+            }
+        }
+        try (var db = new DatabaseFixture(); var owner = db.owner()) {
+            execute(owner, "CREATE SCHEMA previous");
+            execute(owner, "CREATE TABLE previous.marker (n integer)");
+            execute(owner, "INSERT INTO previous.marker VALUES (42)");
+            db.migrations().load().migrate();
+            var before = catalog(owner);
+            Files.writeString(copy.resolve("V6__seed_demo.sql"), "\nSELECT 1;\n", StandardOpenOption.APPEND);
+            var altered = db.migrations().locations("filesystem:" + copy).load();
+            for (var error : List.of(assertThrows(FlywayException.class, altered::validate),
+                    assertThrows(FlywayException.class, altered::migrate))) {
+                assertThat(error.getMessage()).containsIgnoringCase("checksum mismatch").contains("version 6");
+            }
+            db.migrations().load().validate();
+            assertThat(db.migrations().load().migrate().migrationsExecuted).isZero();
+            assertThat(catalog(owner)).isEqualTo(before);
+            assertThat(values(owner, "SELECT n FROM previous.marker")).containsExactly("42");
+            verifyDemoSeed(owner);
+        }
+    }
+
+    private static List<String> catalog(Connection owner) throws SQLException {
+        return values(owner, """
+                SELECT 'history:' || to_jsonb(h)::text AS entry FROM flyway_meta.flyway_schema_history h
+                UNION ALL SELECT 'index:' || indexdef FROM pg_indexes WHERE schemaname NOT LIKE 'pg_%'
+                UNION ALL SELECT 'constraint:' || conrelid::regclass || ':' || pg_get_constraintdef(oid)
+                    FROM pg_constraint WHERE connamespace <> 'pg_catalog'::regnamespace
+                UNION ALL SELECT 'access:' || oid::regclass || ':' || relacl::text FROM pg_class WHERE relacl IS NOT NULL
+                UNION ALL SELECT 'column:' || attrelid::regclass || ':' || attname || ':' || attacl::text
+                    FROM pg_attribute WHERE attacl IS NOT NULL
+                ORDER BY entry
+                """);
+    }
+
     @Test
     void D76_demoSeedAndExistingMessagesSurviveAnotherMigration() throws SQLException {
         try (var db = new DatabaseFixture(); var owner = db.owner()) {
@@ -117,6 +162,10 @@ class DatabaseMigrationTests {
         assertThat(manifest.getFirst()).isEqualTo("database=efsp_core");
         var scripts = manifest.subList(1, manifest.size());
         assertThat(scripts).isNotEmpty().doesNotHaveDuplicates();
+        try (var files = Files.list(Path.of(System.getProperty("efsp.migrations")))) {
+            assertThat(files.map(file -> file.getFileName().toString()).toList())
+                    .containsExactlyInAnyOrderElementsOf(scripts);
+        }
         try (var db = new DatabaseFixture(); var owner = db.owner()) {
             assertThat(db.migrations().load().migrate().migrationsExecuted).isEqualTo(scripts.size());
             db.migrations().load().validate();
