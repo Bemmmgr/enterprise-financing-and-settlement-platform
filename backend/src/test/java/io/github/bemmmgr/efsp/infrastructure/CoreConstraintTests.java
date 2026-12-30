@@ -607,4 +607,76 @@ class CoreConstraintTests {
             reject(owner, "23505", insert, "supplier-a", "digest-1");
         }
     }
+
+    @Test
+    void I10_oneGroupPerSourceWithMultiplePostings() throws SQLException {
+        try (var db = new DatabaseFixture(); var owner = db.owner()) {
+            db.migrations().target("5").load().migrate();
+            var group = UUID.randomUUID();
+            var program = UUID.randomUUID();
+            String insertGroup = """
+                    INSERT INTO ledger.posting_group (id, source_key, source_type, posting_date, recorded_at)
+                    VALUES (?, ?, 'PAYMENT', DATE '2026-10-22', '2026-10-22T09:00:00Z')
+                    """;
+            String insertPosting = """
+                    INSERT INTO ledger.posting
+                        (id, posting_group_id, program_id, account, direction, amount, currency)
+                    VALUES (gen_random_uuid(), ?, ?, ?, ?, ?::numeric, 'EUR')
+                    """;
+            owner.setAutoCommit(false);
+            execute(owner, insertGroup, group, "op-1:EXECUTED");
+            execute(owner, insertPosting, group, program, "PURCHASED_RECEIVABLES", "DEBIT", "100000.00");
+            execute(owner, insertPosting, group, program, "CASH_CLEARING", "CREDIT", "99000.00");
+            execute(owner, insertPosting, group, program, "UNAMORTIZED_DISCOUNT", "CREDIT", "1000.00");
+            owner.commit();
+            owner.setAutoCommit(true);
+            assertThat(values(owner, "SELECT count(*) FROM ledger.posting WHERE posting_group_id=?", group))
+                    .containsExactly("3");
+            assertThat(reject(owner, "23505", insertGroup, UUID.randomUUID(), "op-1:EXECUTED")
+                    .getMessage()).contains("uq_group_source");
+            String deduplicate = insertGroup + " ON CONFLICT (source_key) DO NOTHING";
+            assertThat(execute(owner, deduplicate, UUID.randomUUID(), "op-1:EXECUTED")).isZero();
+            owner.setAutoCommit(false);
+            assertThat(execute(owner, deduplicate, UUID.randomUUID(), "op-2:EXECUTED")).isOne();
+            owner.rollback();
+            owner.setAutoCommit(true);
+
+            assertThat(reject(owner, "23503", insertPosting, UUID.randomUUID(), program,
+                    "CASH_CLEARING", "DEBIT", "1.00").getMessage()).contains("fk_posting_group");
+            assertThat(reject(owner, "23514", insertPosting, group, program,
+                    "INVALID", "DEBIT", "1.00").getMessage()).contains("ck_posting_account");
+            assertThat(reject(owner, "23514", insertPosting, group, program,
+                    "CASH_CLEARING", "INVALID", "1.00").getMessage()).contains("ck_posting_direction");
+            for (String amount : List.of("0", "-1", "0.001", "NaN", "Infinity")) {
+                assertThat(reject(owner, "23514", insertPosting, group, program,
+                        "CASH_CLEARING", "DEBIT", amount).getMessage()).contains("ck_posting_amount");
+            }
+        }
+    }
+
+    @Test
+    void I17_auditDistinguishesUserAndSystemActorsAndRestrictsDetails() throws SQLException {
+        try (var db = new DatabaseFixture(); var owner = db.owner()) {
+            db.migrations().target("5").load().migrate();
+            String insert = """
+                    INSERT INTO operations.audit_entry
+                        (id, actor_user_id, actor_role, organization_id, action, subject_type, subject_id, at, details)
+                    VALUES (gen_random_uuid(), ?, ?, ?, 'STATUS_CHANGED', 'FINANCING', 'fin-1',
+                            '2026-10-22T09:00:00Z', ?::jsonb)
+                    """;
+            var user = UUID.randomUUID();
+            var organization = UUID.randomUUID();
+            assertThat(execute(owner, insert, user, "SUPPLIER", organization, "{\"toStatus\":\"ACCEPTED\"}")).isOne();
+            assertThat(execute(owner, insert, null, "SYSTEM", null, "{}")).isOne();
+            assertThat(reject(owner, "23514", insert, user, "SYSTEM", null, "{}").getMessage())
+                    .contains("ck_audit_actor");
+            assertThat(reject(owner, "23514", insert, null, "SUPPLIER", organization, "{}").getMessage())
+                    .contains("ck_audit_actor");
+            for (String details : List.of("{\"email\":\"forbidden\"}", "{\"request\":{}}",
+                    "{\"reasonCode\":{\"token\":\"forbidden\"}}", "{\"toStatus\":null}")) {
+                assertThat(reject(owner, "23514", insert, null, "SYSTEM", null, details).getMessage())
+                        .contains("ck_audit_details");
+            }
+        }
+    }
 }

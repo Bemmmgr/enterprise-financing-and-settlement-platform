@@ -12,6 +12,40 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class DatabaseMigrationTests {
     @Test
+    void D76_coreTablesBelongToMigratorAndOnlyReferenceLocalParents() throws SQLException {
+        try (var db = new DatabaseFixture(); var owner = db.owner()) {
+            db.migrations().load().migrate();
+            assertThat(values(owner, """
+                    SELECT schemaname || '.' || tablename FROM pg_tables
+                    WHERE schemaname NOT IN ('pg_catalog', 'information_schema', 'flyway_meta')
+                      AND tableowner = 'efsp_core_migrate'
+                    """)).containsExactlyInAnyOrder(
+                    "identity.organization", "identity.app_user", "program.program", "program.supplier_enrollment",
+                    "receivables.import_batch", "receivables.invoice", "receivables.invoice_encumbrance",
+                    "pricing.pricing_version", "pricing.quote", "financing.financing", "financing.funder_decision",
+                    "financing.assignment", "financing.assignment_notice", "credit.credit_facility",
+                    "credit.credit_reservation", "payment.payment_instruction", "payment.payment_status_report",
+                    "shared.outbox", "shared.processed_message", "shared.idempotency_record",
+                    "ledger.posting_group", "ledger.posting", "operations.audit_entry");
+
+            assertThat(values(owner, """
+                    SELECT conrelid::regclass || ' ' || pg_get_constraintdef(oid)
+                    FROM pg_constraint WHERE contype = 'f'
+                    """)).containsExactlyInAnyOrder(
+                    "identity.app_user FOREIGN KEY (organization_id) REFERENCES identity.organization(id)",
+                    "program.supplier_enrollment FOREIGN KEY (program_id) REFERENCES program.program(id)",
+                    "receivables.invoice_encumbrance FOREIGN KEY (invoice_id) REFERENCES receivables.invoice(id)",
+                    "pricing.quote FOREIGN KEY (pricing_version_id) REFERENCES pricing.pricing_version(id)",
+                    "financing.funder_decision FOREIGN KEY (financing_id) REFERENCES financing.financing(id)",
+                    "financing.assignment FOREIGN KEY (financing_id) REFERENCES financing.financing(id)",
+                    "financing.assignment_notice FOREIGN KEY (financing_id) REFERENCES financing.financing(id)",
+                    "credit.credit_reservation FOREIGN KEY (facility_id) REFERENCES credit.credit_facility(id)",
+                    "payment.payment_status_report FOREIGN KEY (matched_operation_id) REFERENCES payment.payment_instruction(operation_id)",
+                    "ledger.posting FOREIGN KEY (posting_group_id) REFERENCES ledger.posting_group(id)");
+        }
+    }
+
+    @Test
     void D74_coreHistoryMatchesManifestAndSurvivesRerun() throws IOException, SQLException {
         var manifest = Files.readAllLines(Path.of(System.getProperty("efsp.manifest")));
         assertThat(manifest.getFirst()).isEqualTo("database=efsp_core");
