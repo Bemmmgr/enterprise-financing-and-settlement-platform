@@ -7,10 +7,10 @@
 ## 当前 · Now
 
 - **Slice**：G4.1
-- **Current**：W-5b
+- **Current**：W-6
 - **Status**：Todo
 - **PR**：—
-- **Next**：`PREPARE W-5b`。纳入 W-5a 审查 C-2（两库共用迁移入口，各自维护文件清单）和 C-3（`payment_status_report` 保存原始回执原文，供 X-35 查证）。
+- **Next**：`PREPARE W-6`（W-5 已完成） / `PREPARE W-6` (W-5 complete)
 
 状态 · Status：`Todo` 尚未确认范围 · `Doing` 已确认范围并开出 Draft PR · `Review` 待审查与合并 · `Done` 已合并。
 切片“进行中”只表示阶段已启动，其中任何 W 项仍须先经 Prepare 确认才能开工。
@@ -27,7 +27,7 @@
 | W-3 | CI，并设为 main 的必需检查 | Done | [#3](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/3) |
 | W-4 | 11 个模块包结构 + Modulith 校验 | Done | [#4](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/4) |
 | W-5a | 一次性迁移任务框架、资金方库、W-2 权限断言迁入 Testcontainers | Done | [#5](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/5) |
-| W-5b | 核心库表与约束、种子数据、授权、分录只追加（W-5 完成标志） | Todo | — |
+| W-5b | 核心库表与约束、种子数据、授权、分录只追加（W-5 完成标志） | Done | [#6](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/6) |
 | W-6 | 登录、JWT、租户过滤、服务令牌 | Todo | — |
 | W-12a | 前端：登录页 | Todo | — |
 | W-7 | 发票与报价、BusinessCalendar、Idempotency-Key | Todo | — |
@@ -57,6 +57,18 @@ Record the first main build's Gradle cache write in PR #3. For each subsequent P
   Review whether `shared` should define a current principal interface limited to user ID, organization ID and roles, with `identity` providing the implementation. Check system identities and service tokens as well.
 - **W-9**：收款户名来源已由 D-76 确定（入驻 `payoutName`，指令快照 `beneficiaryName`）。W-9 创建付款指令时验证取值路径与快照不随入驻变更。
   D-76 settles the payee name source (enrollment `payoutName`, snapshotted as `beneficiaryName`). In W-9, verify the lookup path and that the snapshot does not change when enrollment data changes.
+
+**[W-5b P-10](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/6) · W-11 / I-09 账组借贷平衡 / Balanced posting groups**
+
+W-11 补上借贷平衡的数据库延迟约束触发器。G4.1 收尾前验证平衡账组可提交，绕过过账接口直接写入的不平衡账组在提交时被数据库拒绝。
+
+In W-11, add a deferred database constraint trigger for balanced posting groups. Before G4.1 closes, verify that a balanced group commits and that the database rejects an unbalanced group at commit even when a direct write bypasses the posting API.
+
+**[W-5b C-1](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/6) · W-6 / W-7 测试夹具复用 / Database fixture reuse**
+
+W-6 评估按业务测试类复用 PostgreSQL 容器，区分同事务回滚和跨连接提交的隔离。W-7 根据启动次数、测试耗时及跨用例污染检查决定推广范围。保留迁移隔离、真实账号权限测试和 I-11 提交后换连接读回的验证。
+
+In W-6, evaluate one PostgreSQL container per application test class. Isolate committed writes across connections separately from tests that can roll back. In W-7, compare startup counts, test durations and isolation results before expanding reuse. Preserve migration isolation, real-role permission checks and the I-11 read after commit on a new connection.
 
 ## 切片 · Slices
 

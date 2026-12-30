@@ -127,23 +127,28 @@ EFSP：欧洲 Approved Payables Finance（反向保理）平台。Java / Spring 
 
 ## 8. 验证命令 · Verification commands
 
-在仓库根目录运行。首次按 [README](README.md) 创建本地 `infrastructure/.env`。
+在仓库根目录运行。首次按 [README](README.md) 创建本地 `infrastructure/.env`。已有卷须先按 README 停用写入方、备份两库并验证能恢复，再逐库升级。
 
 ```sh
-./gradlew check
-dc() { docker compose -p efsp --env-file infrastructure/.env -f infrastructure/docker-compose.yml "$@"; }
-dc config -q
-dc up -d --build --wait --wait-timeout 240
-dc ps -a
-sh infrastructure/verify-db-permissions.sh
-dc run --rm --no-deps funder-migrate validate
-dc run --rm --no-deps funder-migrate migrate
-dc run --rm --no-deps funder-migrate validate
-dc stop
-dc up -d --wait --wait-timeout 240
-dc ps -a
-sh infrastructure/verify-db-permissions.sh
-dc down
+(
+  set -e
+  ./gradlew check
+  dc() { docker compose -p efsp --env-file infrastructure/.env -f infrastructure/docker-compose.yml "$@"; }
+  dc config -q
+  dc up -d --build --wait --wait-timeout 240
+  dc ps -a
+  sh infrastructure/verify-db-permissions.sh
+  for job in core-migrate funder-migrate; do
+    dc run --rm --no-deps "$job" validate
+    dc run --rm --no-deps "$job" migrate
+    dc run --rm --no-deps "$job" validate
+  done
+  dc stop
+  dc up -d --wait --wait-timeout 240
+  dc ps -a
+  sh infrastructure/verify-db-permissions.sh
+  dc down
+)
 ```
 
-五个常驻服务应为 healthy，`kafka-init` 和 `funder-migrate` 均应为 Exited (0)。再次迁移应无待执行版本。升级已有卷前按 README 停用资金方应用并备份。`dc down` 保留项目数据卷。
+五个常驻服务应为 healthy，`kafka-init`、`core-migrate` 和 `funder-migrate` 均应为 Exited (0)。两库再次迁移应无待执行版本。任一步失败时停下检查。`dc down` 保留项目数据卷。

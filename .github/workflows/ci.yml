@@ -63,11 +63,16 @@ jobs:
               if totals["tests"] < 1 or any(totals[key] for key in ("failures", "errors", "skipped")):
                   raise SystemExit(f"Invalid test results for {module}")
 
-      - name: Exclude Flyway and SQL migrations from the simulator application
+      - name: Exclude Flyway and SQL migrations from both applications
         run: |
-          ./gradlew --no-daemon :funder-simulator:dependencies --configuration runtimeClasspath > "$RUNNER_TEMP/runtime.txt"
-          jar tf services/funder-simulator/build/libs/funder-simulator.jar > "$RUNNER_TEMP/jar.txt"
-          if grep -Ei 'flyway|db/migration/|FAILED' "$RUNNER_TEMP/runtime.txt" "$RUNNER_TEMP/jar.txt"; then exit 1; fi
+          for module in backend funder-simulator; do
+            dir=backend
+            if [ "$module" = funder-simulator ]; then dir=services/funder-simulator; fi
+            ./gradlew --no-daemon ":$module:dependencies" --configuration runtimeClasspath > "$RUNNER_TEMP/runtime.txt"
+            jar tf "$dir/build/libs/$module.jar" > "$RUNNER_TEMP/jar.txt"
+            if grep -Ei 'flyway|db/migration/|FAILED' "$RUNNER_TEMP/runtime.txt" "$RUNNER_TEMP/jar.txt"; then exit 1; fi
+            echo "$module runtime and JAR checked"
+          done
 
   compose:
     name: EFSP Compose Smoke
@@ -108,18 +113,25 @@ jobs:
           }
           docker compose version
           efsp_compose config -q
-          # Only the disposable CI checkout is changed. The simulator must never start.
-          seed=services/funder-simulator/db/migration/V2__seed_account.sql
-          mv "$seed" "$RUNNER_TEMP/seed.sql"
-          trap 'mv "$RUNNER_TEMP/seed.sql" "$seed"' EXIT
-          if efsp_compose up -d --build --wait --wait-timeout 240 funder-simulator; then exit 1; fi
-          efsp_compose logs --no-color funder-migrate | grep -F 'Missing or empty migration: V2__seed_account.sql'
-          id=$(efsp_compose ps -aq funder-migrate)
-          test "$(docker inspect -f '{{.State.Status}}/{{.State.ExitCode}}' "$id")" = exited/1
-          id=$(efsp_compose ps -aq funder-simulator)
-          test "$(docker inspect -f '{{.State.Status}}' "$id")" = created
-          mv "$RUNNER_TEMP/seed.sql" "$seed"
-          trap - EXIT
+          # Remove one listed file only in the disposable checkout, restoring it even on failure.
+          check_gate() {
+            local dir=$1 job=$2 app=$3 script id
+            script=$(sed -n '2p' "$dir/migrations.list")
+            [[ "$script" =~ ^V[1-9][0-9]*__[A-Za-z0-9_]+[.]sql$ ]]
+            missing="$dir/migration/$script"
+            mv "$missing" "$RUNNER_TEMP/missing.sql"
+            trap 'mv "$RUNNER_TEMP/missing.sql" "$missing"' EXIT
+            if efsp_compose up -d --build --wait --wait-timeout 240 "$app"; then exit 1; fi
+            efsp_compose logs --no-color "$job" | grep -F "Missing or empty migration: $script"
+            id=$(efsp_compose ps -aq "$job")
+            test "$(docker inspect -f '{{.State.Status}}/{{.State.ExitCode}}' "$id")" = exited/1
+            id=$(efsp_compose ps -aq "$app")
+            test "$(docker inspect -f '{{.State.Status}}/{{.State.StartedAt}}' "$id")" = created/0001-01-01T00:00:00Z
+            mv "$RUNNER_TEMP/missing.sql" "$missing"
+            trap - EXIT
+          }
+          check_gate backend/db core-migrate efsp-core
+          check_gate services/funder-simulator/db funder-migrate funder-simulator
 
           efsp_compose up -d --build --wait --wait-timeout 240
           efsp_compose ps -a
@@ -129,18 +141,20 @@ jobs:
             echo "$service: $state"
             test "$state" = running/healthy
           done
-          for service in kafka-init funder-migrate; do
+          for service in kafka-init core-migrate funder-migrate; do
             id=$(efsp_compose ps -aq "$service")
             state=$(docker inspect -f '{{.State.Status}}/{{.State.ExitCode}}' "$id")
             echo "$service: $state"
             test "$state" = exited/0
           done
-          efsp_compose logs --no-color funder-migrate | grep -F 'Flyway OSS Edition 13.15.0'
           sh infrastructure/verify-db-permissions.sh > "$RUNNER_TEMP/before"
           cat "$RUNNER_TEMP/before"
-          efsp_compose run --rm --no-deps funder-migrate validate
-          efsp_compose run --rm --no-deps funder-migrate migrate
-          efsp_compose run --rm --no-deps funder-migrate validate
+          for job in core-migrate funder-migrate; do
+            efsp_compose logs --no-color "$job" | grep -F 'Flyway OSS Edition 13.15.0'
+            efsp_compose run --rm --no-deps "$job" validate
+            efsp_compose run --rm --no-deps "$job" migrate
+            efsp_compose run --rm --no-deps "$job" validate
+          done
           sh infrastructure/verify-db-permissions.sh > "$RUNNER_TEMP/after"
           diff -u "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
 
@@ -161,11 +175,12 @@ jobs:
 
           postgres, _ = inspect("postgres")
           secrets = {key: value for key, value in postgres.items() if key.endswith("_PASSWORD")}
-          if len(set(secrets.values())) != 5 or not all(secrets.values()):
+          if len(secrets) != 5 or len(set(secrets.values())) != 5 or not all(secrets.values()):
               raise SystemExit("Expected five distinct bootstrap secrets")
           for service, user, prefix in [
               ("efsp-core", "efsp_core_app", "SPRING_DATASOURCE_"),
               ("funder-simulator", "funder_sim_app", "SPRING_DATASOURCE_"),
+              ("core-migrate", "efsp_core_migrate", "FLYWAY_"),
               ("funder-migrate", "funder_sim_migrate", "FLYWAY_"),
           ]:
               env, mounts = inspect(service)
@@ -177,8 +192,10 @@ jobs:
               for key, secret in secrets.items():
                   if key != expected and any(secret in value for value in env.values()):
                       raise SystemExit(f"Unexpected credential in {service}")
-              allowed = {"/run-flyway.sh", "/flyway/project/migrations"} if service == "funder-migrate" else set()
-              if {m["Destination"] for m in mounts} != allowed or any(m["RW"] for m in mounts):
+              allowed = set()
+              if prefix == "FLYWAY_":
+                  allowed = {"/run-flyway.sh", "/flyway/project/migrations", "/flyway/project/migrations.list"}
+              if {m["Destination"] for m in mounts} != allowed or any(m["RW"] or m["Type"] != "bind" for m in mounts):
                   raise SystemExit(f"Unexpected mounts for {service}")
               print(f"{service} uses only {user} credentials")
 
@@ -188,7 +205,7 @@ jobs:
           if [ -f infrastructure/.env ]; then
             compose=(docker compose -p efsp --env-file infrastructure/.env -f infrastructure/docker-compose.yml)
             "${compose[@]}" ps -a
-            "${compose[@]}" logs --no-color --tail=200
+            "${compose[@]}" logs --no-color --tail=100 kafka-init core-migrate funder-migrate
           fi
 
       - name: Shut down Compose and remove temporary credentials

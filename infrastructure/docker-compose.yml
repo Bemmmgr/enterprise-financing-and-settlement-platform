@@ -13,6 +13,44 @@ x-app-env: &app-env
   MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health
   MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: never
 
+x-migration: &migration
+  image: flyway/flyway:13.15.0@sha256:9066bae496d1a249a5e70d181e6cf9e0cf3541f7aa9c910c9be28c80cae2e824
+  depends_on:
+    postgres:
+      condition: service_healthy
+  entrypoint: ["/bin/sh", "/run-flyway.sh"]
+  command: ["migrate"]
+  restart: "no"
+
+x-migration-env: &migration-env
+  FLYWAY_LOCATIONS: filesystem:/flyway/project/migrations
+  FLYWAY_DEFAULT_SCHEMA: flyway_meta
+  FLYWAY_SCHEMAS: flyway_meta
+  FLYWAY_CREATE_SCHEMAS: "true"
+  FLYWAY_VALIDATE_ON_MIGRATE: "true"
+  FLYWAY_VALIDATE_MIGRATION_NAMING: "true"
+  FLYWAY_FAIL_ON_MISSING_LOCATIONS: "true"
+  FLYWAY_BASELINE_ON_MIGRATE: "false"
+  FLYWAY_OUT_OF_ORDER: "false"
+  FLYWAY_CLEAN_DISABLED: "true"
+  FLYWAY_CONNECT_RETRIES: "3"
+
+x-migration-script: &migration-script
+  type: bind
+  source: ./postgres/run-flyway.sh
+  target: /run-flyway.sh
+  read_only: true
+  bind:
+    create_host_path: false
+
+x-migration-files: &migration-files
+  <<: *migration-script
+  target: /flyway/project/migrations
+
+x-migration-manifest: &migration-manifest
+  <<: *migration-script
+  target: /flyway/project/migrations.list
+
 services:
   postgres:
     image: postgres:18.7-bookworm
@@ -42,42 +80,35 @@ services:
       start_period: 30s
       retries: 5
 
-  funder-migrate:
-    image: flyway/flyway:13.15.0@sha256:9066bae496d1a249a5e70d181e6cf9e0cf3541f7aa9c910c9be28c80cae2e824
-    depends_on:
-      postgres:
-        condition: service_healthy
+  core-migrate:
+    <<: *migration
     environment:
+      <<: *migration-env
+      MIGRATION_DATABASE: efsp_core
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/efsp_core
+      FLYWAY_USER: efsp_core_migrate
+      FLYWAY_PASSWORD: ${EFSP_CORE_MIGRATE_PASSWORD:?set EFSP_CORE_MIGRATE_PASSWORD in .env}
+    volumes:
+      - *migration-script
+      - <<: *migration-files
+        source: ../backend/db/migration
+      - <<: *migration-manifest
+        source: ../backend/db/migrations.list
+
+  funder-migrate:
+    <<: *migration
+    environment:
+      <<: *migration-env
+      MIGRATION_DATABASE: funder_sim
       FLYWAY_URL: jdbc:postgresql://postgres:5432/funder_sim
       FLYWAY_USER: funder_sim_migrate
       FLYWAY_PASSWORD: ${FUNDER_SIM_MIGRATE_PASSWORD:?set FUNDER_SIM_MIGRATE_PASSWORD in .env}
-      FLYWAY_LOCATIONS: filesystem:/flyway/project/migrations
-      FLYWAY_DEFAULT_SCHEMA: flyway_meta
-      FLYWAY_SCHEMAS: flyway_meta
-      FLYWAY_CREATE_SCHEMAS: "true"
-      FLYWAY_VALIDATE_ON_MIGRATE: "true"
-      FLYWAY_VALIDATE_MIGRATION_NAMING: "true"
-      FLYWAY_FAIL_ON_MISSING_LOCATIONS: "true"
-      FLYWAY_BASELINE_ON_MIGRATE: "false"
-      FLYWAY_OUT_OF_ORDER: "false"
-      FLYWAY_CLEAN_DISABLED: "true"
-      FLYWAY_CONNECT_RETRIES: "3"
     volumes:
-      - type: bind
-        source: ./postgres/run-flyway.sh
-        target: /run-flyway.sh
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
+      - *migration-script
+      - <<: *migration-files
         source: ../services/funder-simulator/db/migration
-        target: /flyway/project/migrations
-        read_only: true
-        bind:
-          create_host_path: false
-    entrypoint: ["/bin/sh", "/run-flyway.sh"]
-    command: ["migrate"]
-    restart: "no"
+      - <<: *migration-manifest
+        source: ../services/funder-simulator/db/migrations.list
 
   kafka:
     image: apache/kafka:4.4.0
@@ -126,6 +157,10 @@ services:
 
   efsp-core:
     <<: *app
+    depends_on:
+      <<: *app-dependencies
+      core-migrate:
+        condition: service_completed_successfully
     build:
       context: ..
       dockerfile: backend/Dockerfile
