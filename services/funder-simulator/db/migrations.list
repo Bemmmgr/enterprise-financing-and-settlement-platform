@@ -1,0 +1,4 @@
+database=funder_sim
+V1__payment_operations.sql
+V2__seed_account.sql
+V3__grant_runtime_access.sql
