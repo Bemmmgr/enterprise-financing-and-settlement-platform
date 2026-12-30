@@ -3,6 +3,7 @@ package io.github.bemmmgr.efsp.core;
 import java.sql.*;
 import javax.sql.DataSource;
 
+import io.github.bemmmgr.efsp.core.identity.internal.AuthTestConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,7 +16,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
-@Import(EfspApplicationTests.PostgresContainerConfig.class)
+@Import({EfspApplicationTests.PostgresContainerConfig.class, AuthTestConfiguration.class})
 class EfspApplicationTests {
     @TestConfiguration(proxyBeanMethods = false)
     static class PostgresContainerConfig {

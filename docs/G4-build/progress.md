@@ -7,10 +7,10 @@
 ## 当前 · Now
 
 - **Slice**：G4.1
-- **Current**：W-6
-- **Status**：Todo
-- **PR**：—
-- **Next**：`PREPARE W-6`（W-5 已完成） / `PREPARE W-6` (W-5 complete)
+- **Current**：W-6a
+- **Status**：Doing
+- **PR**：[#7](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/7)
+- **Next**：停点 1，亲写用户 JWT 签发及公钥验签测试。 / Checkpoint 1, implement user JWT issuance and test it with the public key.
 
 状态 · Status：`Todo` 尚未确认范围 · `Doing` 已确认范围并开出 Draft PR · `Review` 待审查与合并 · `Done` 已合并。
 切片“进行中”只表示阶段已启动，其中任何 W 项仍须先经 Prepare 确认才能开工。
@@ -28,7 +28,8 @@
 | W-4 | 11 个模块包结构 + Modulith 校验 | Done | [#4](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/4) |
 | W-5a | 一次性迁移任务框架、资金方库、W-2 权限断言迁入 Testcontainers | Done | [#5](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/5) |
 | W-5b | 核心库表与约束、种子数据、授权、分录只追加（W-5 完成标志） | Done | [#6](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/6) |
-| W-6 | 登录、JWT、租户过滤、服务令牌 | Todo | — |
+| W-6a | 用户登录、JWT、租户过滤、发票只读接口 | Doing | [#7](https://github.com/Bemmmgr/enterprise-financing-and-settlement-platform/pull/7) |
+| W-6b | 服务令牌签发、资金方认证与授权、公钥轮换 | Todo | — |
 | W-12a | 前端：登录页 | Todo | — |
 | W-7 | 发票与报价、BusinessCalendar、Idempotency-Key | Todo | — |
 | W-8 | 链路 A：接受报价、占用、额度预留 | Todo | — |
