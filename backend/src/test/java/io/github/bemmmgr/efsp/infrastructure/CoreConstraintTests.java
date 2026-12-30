@@ -426,4 +426,185 @@ class CoreConstraintTests {
             rejectsNull(RESERVATION, reservationId, "status");
         }
     }
+
+    private static final String INSERT_INSTRUCTION = """
+            INSERT INTO payment.payment_instruction
+                (id, operation_id, financing_id, financing_ref, amount, currency, beneficiary_name,
+                 beneficiary_iban, planned_payment_date, execute_by, remittance_info, status, created_at)
+            VALUES (gen_random_uuid(), ?, ?, 'FIN-1', 99000.00, 'EUR', 'Polsteel Sp. z o.o.',
+                    'PL-test', DATE '2026-10-22', '2026-10-26T22:59:59Z', 'EFSP FIN-1', 'CREATED',
+                    '2026-10-21T09:06:00Z')
+            """;
+
+    @Test
+    void I05_onePaymentOperationPerFinancing() throws SQLException {
+        try (var db = new DatabaseFixture(); var owner = db.owner()) {
+            db.migrations().target("4").load().migrate();
+            var financing = UUID.randomUUID();
+            execute(owner, INSERT_INSTRUCTION, "op-1", financing);
+            assertThat(reject(owner, "23505", INSERT_INSTRUCTION, "op-1", UUID.randomUUID()).getMessage())
+                    .contains("uq_instruction_operation");
+            assertThat(reject(owner, "23505", INSERT_INSTRUCTION, "op-2", financing).getMessage())
+                    .contains("uq_instruction_financing");
+            String update = "UPDATE payment.payment_instruction SET %s WHERE operation_id='op-1'";
+            assertThat(reject(owner, "23514", update.formatted("beneficiary_name='  '")).getMessage())
+                    .contains("ck_instruction_name");
+            assertThat(reject(owner, "23514", update.formatted("attempts=-1")).getMessage())
+                    .contains("ck_instruction_attempts");
+            assertThat(reject(owner, "23514", update.formatted("status='EXECUTED'")).getMessage())
+                    .contains("ck_instruction_execution");
+            assertThat(execute(owner, update.formatted(
+                    "status='EXECUTED', bank_reference='B-1', executed_at='2026-10-22T09:00:00Z'"))).isOne();
+        }
+    }
+
+    @Test
+    void X35_reportsPreserveOriginalTextAndAllowUnmatchedOperations() throws SQLException {
+        try (var db = new DatabaseFixture(); var owner = db.owner()) {
+            db.migrations().target("4").load().migrate();
+            execute(owner, INSERT_INSTRUCTION, "op-1", UUID.randomUUID());
+            String insert = """
+                    INSERT INTO payment.payment_status_report
+                        (message_id, operation_id, matched_operation_id, external_status, status_sequence,
+                         reported_at, received_at, raw_payload)
+                    VALUES (?, ?, ?, 'ACCEPTED', 1, '2026-10-22T08:00:00Z', '2026-10-22T08:00:01Z', ?)
+                    """;
+            var message = UUID.randomUUID();
+            String raw = "  {\n  \"traceId\": \"Łódź\", \"messageId\": \"" + message
+                    + "\", \"payload\": { \"status\":\"ACCEPTED\", \"operationId\":\"op-1\", \"statusSequence\":1 }}\n";
+            execute(owner, insert, message, "op-1", "op-1", raw);
+            assertThat(values(owner, "SELECT raw_payload FROM payment.payment_status_report WHERE message_id=?", message))
+                    .containsExactly(raw);
+            assertThat(execute(owner, insert, UUID.randomUUID(), "op-1", "op-1", "{}")).isOne();
+            assertThat(execute(owner, insert, UUID.randomUUID(), "unknown", null, "{}")).isOne();
+            reject(owner, "23505", insert, message, "op-1", "op-1", raw);
+            assertThat(reject(owner, "23503", insert, UUID.randomUUID(), "unknown", "unknown", "{}").getMessage())
+                    .contains("fk_report_instruction");
+            assertThat(reject(owner, "23514", insert, UUID.randomUUID(), "unknown", "op-1", "{}").getMessage())
+                    .contains("ck_report_match");
+        }
+    }
+
+    @Test
+    void I06_terminalReportsRequireEvidence() throws SQLException {
+        try (var db = new DatabaseFixture(); var owner = db.owner()) {
+            db.migrations().target("4").load().migrate();
+            String report = """
+                    INSERT INTO payment.payment_status_report
+                        (message_id, operation_id, external_status, status_sequence, reported_at, received_at,
+                         executed_at, bank_reference, reason_code, raw_payload)
+                    VALUES (gen_random_uuid(), 'external', ?, 3, '2026-10-22T09:00:00Z', '2026-10-22T09:00:01Z',
+                            ?::timestamptz, ?, ?, '{}')
+                    """;
+            String time = "2026-10-22T09:00:00Z";
+            assertThat(execute(owner, report, "EXECUTED", time, "B-1", null)).isOne();
+            assertThat(reject(owner, "23514", report, "EXECUTED", null, "B-1", null).getMessage())
+                    .contains("ck_report_execution");
+            assertThat(reject(owner, "23514", report, "EXECUTED", time, null, null).getMessage())
+                    .contains("ck_report_execution");
+            for (String status : List.of("REJECTED", "CANCELLED")) {
+                assertThat(execute(owner, report, status, null, null, "REASON")).isOne();
+                assertThat(reject(owner, "23514", report, status, null, null, null).getMessage())
+                        .contains("ck_report_reason");
+            }
+        }
+    }
+
+    @Test
+    void I08_relaySelectsOnlyPendingMessagesInIdOrder() throws SQLException {
+        try (var db = new DatabaseFixture(); var owner = db.owner()) {
+            db.migrations().target("4").load().migrate();
+            String enqueue = """
+                    INSERT INTO shared.outbox (message_id, topic, message_key, envelope, created_at)
+                    VALUES (?, 'efsp.payment-instructions.v1', 'op-1', '{}', '2026-10-21T09:06:00Z')
+                    """;
+            var first = UUID.randomUUID();
+            var second = UUID.randomUUID();
+            execute(owner, enqueue, first);
+            execute(owner, enqueue, second);
+            assertThat(reject(owner, "23505", enqueue, first).getMessage()).contains("uq_outbox_message");
+            String pending = """
+                    SELECT message_id FROM shared.outbox WHERE published_at IS NULL
+                    ORDER BY id LIMIT 10 FOR UPDATE SKIP LOCKED
+                    """;
+            owner.setAutoCommit(false);
+            assertThat(values(owner, pending)).containsExactly(first.toString(), second.toString());
+            assertThat(execute(owner, """
+                    UPDATE shared.outbox SET published_at='2026-10-21T09:07:00Z' WHERE message_id=?
+                    """, first)).isOne();
+            owner.commit();
+            assertThat(values(owner, pending)).containsExactly(second.toString());
+            owner.commit();
+        }
+    }
+
+    @Test
+    void I08_outboxHasNonUniquePartialIndexForPendingMessages() throws SQLException {
+        try (var db = new DatabaseFixture(); var owner = db.owner()) {
+            db.migrations().target("4").load().migrate();
+            assertThat(values(owner, """
+                    SELECT pg_get_expr(i.indpred, i.indrelid)
+                    FROM pg_index i
+                    JOIN pg_class c ON c.oid = i.indexrelid
+                    JOIN pg_am am ON am.oid = c.relam
+                    WHERE i.indrelid = 'shared.outbox'::regclass
+                      AND i.indisvalid AND NOT i.indisunique AND i.indpred IS NOT NULL
+                      AND am.amname = 'btree' AND i.indnkeyatts = 1
+                      AND pg_get_indexdef(i.indexrelid, 1, true) = 'id'
+                    """)).containsExactly("(published_at IS NULL)");
+        }
+    }
+
+    @Test
+    void D72_messageDeduplicationSurvivesRollbacksAndHasOneConflictKey() throws SQLException {
+        try (var db = new DatabaseFixture(); var owner = db.owner()) {
+            db.migrations().target("4").load().migrate();
+            assertThat(values(owner, """
+                    SELECT indisprimary::text FROM pg_index
+                    WHERE indrelid='shared.processed_message'::regclass AND indisunique
+                    """)).containsExactly("true");
+            String insert = """
+                    INSERT INTO shared.processed_message (message_id, processed_at)
+                    VALUES (?, '2026-10-22T09:01:00Z')
+                    """;
+            String consume = insert + " ON CONFLICT DO NOTHING";
+            var message = UUID.randomUUID();
+            owner.setAutoCommit(false);
+            assertThat(execute(owner, consume, message)).isOne();
+            owner.rollback();
+            owner.setAutoCommit(true);
+            assertThat(execute(owner, consume, message)).isOne();
+            assertThat(execute(owner, consume, message)).isZero();
+            reject(owner, "23505", insert, message);
+        }
+    }
+
+    @Test
+    void D72_requestKeyIsScopedToPrincipalAndPreservesTheOriginalResponse() throws SQLException {
+        try (var db = new DatabaseFixture(); var owner = db.owner()) {
+            db.migrations().target("4").load().migrate();
+            String insert = """
+                    INSERT INTO shared.idempotency_record (principal, idempotency_key, request_digest, created_at)
+                    VALUES (?, 'key-1', ?, '2026-10-21T09:00:00Z')
+                    """;
+            String reserve = insert + " ON CONFLICT (principal, idempotency_key) DO NOTHING";
+            owner.setAutoCommit(false);
+            assertThat(execute(owner, reserve, "supplier-a", "digest-1")).isOne();
+            assertThat(execute(owner, """
+                    UPDATE shared.idempotency_record
+                    SET response_status=201, response_body='{}', completed_at='2026-10-21T09:00:01Z'
+                    WHERE principal='supplier-a' AND idempotency_key='key-1'
+                    """)).isOne();
+            owner.commit();
+            assertThat(execute(owner, reserve, "supplier-a", "digest-2")).isZero();
+            assertThat(values(owner, """
+                    SELECT concat_ws('|',request_digest,response_status,response_body) FROM shared.idempotency_record
+                    WHERE principal='supplier-a' AND idempotency_key='key-1'
+                    """)).containsExactly("digest-1|201|{}");
+            assertThat(execute(owner, reserve, "supplier-b", "digest-2")).isOne();
+            owner.rollback();
+            owner.setAutoCommit(true);
+            reject(owner, "23505", insert, "supplier-a", "digest-1");
+        }
+    }
 }
