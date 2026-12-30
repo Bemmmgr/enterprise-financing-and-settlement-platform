@@ -5,6 +5,9 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static io.github.bemmmgr.efsp.infrastructure.DatabaseFixture.execute;
@@ -203,6 +206,224 @@ class CoreConstraintTests {
                     .contains("fk_quote_pricing_version");
             assertThat(reject(owner, "23514", quote, invoice, version, "INVALID").getMessage())
                     .contains("ck_quote_status");
+        }
+    }
+
+    private static final String INSERT_FINANCING = """
+            INSERT INTO financing.financing
+                (id, invoice_id, quote_id, pricing_version_id, face_value, discount, purchase_price,
+                 planned_payment_date, execute_by, locked_at, repayment_reference, status, maturity_status)
+            VALUES (?, ?, ?, gen_random_uuid(), 100000, 1000, 99000, DATE '2026-10-22',
+                    '2026-10-26T22:59:59Z', '2026-10-21T09:05:00Z', ?, 'ACCEPTED', 'NOT_DUE')
+            """;
+
+    @Test
+    void I14_I21_financingLocksPricesAndRequiresDistinctQuotesAndReferences() throws SQLException {
+        try (var db = new DatabaseFixture(); var owner = db.owner()) {
+            db.migrations().target("3").load().migrate();
+            var invoice = UUID.randomUUID();
+            var quote = UUID.randomUUID();
+            var id = UUID.randomUUID();
+            execute(owner, INSERT_FINANCING, id, invoice, quote, "REF-1");
+            assertThat(reject(owner, "23505", INSERT_FINANCING, UUID.randomUUID(), invoice, quote, "REF-2")
+                    .getMessage()).contains("uq_financing_quote");
+            assertThat(reject(owner, "23505", INSERT_FINANCING, UUID.randomUUID(), invoice, UUID.randomUUID(), "REF-1")
+                    .getMessage()).contains("uq_financing_reference");
+            assertThat(reject(owner, "23514", "UPDATE financing.financing SET purchase_price=99000.01 WHERE id=?", id)
+                    .getMessage()).contains("ck_financing_locked_price");
+            assertThat(reject(owner, "23514", "UPDATE financing.financing SET status='INVALID' WHERE id=?", id)
+                    .getMessage()).contains("ck_financing_status");
+            assertThat(reject(owner, "23514", "UPDATE financing.financing SET maturity_status='INVALID' WHERE id=?", id)
+                    .getMessage()).contains("ck_financing_maturity");
+            execute(owner, "UPDATE financing.financing SET status='REJECTED_BY_FUNDER' WHERE id=?", id);
+            assertThat(execute(owner, INSERT_FINANCING, UUID.randomUUID(), invoice, UUID.randomUUID(), "REF-2")).isOne();
+        }
+    }
+
+    @Test
+    void I20_decisionAssignmentAndNoticeEachRequireOneExistingFinancing() throws SQLException {
+        try (var db = new DatabaseFixture(); var owner = db.owner()) {
+            db.migrations().target("3").load().migrate();
+            var id = UUID.randomUUID();
+            execute(owner, INSERT_FINANCING, id, UUID.randomUUID(), UUID.randomUUID(), "REF-1");
+            for (String insert : List.of("""
+                    INSERT INTO financing.funder_decision (financing_id, decision, checked_conditions, decided_at)
+                    VALUES (?, 'APPROVED', '{}', '2026-10-21T09:06:00Z')
+                    """, """
+                    INSERT INTO financing.assignment (financing_id, effective_at, basis)
+                    VALUES (?, '2026-10-22T09:00:00Z', 'V1_EXECUTION_EVIDENCE')
+                    """, """
+                    INSERT INTO financing.assignment_notice
+                        (id, financing_id, content_version, repayment_reference, status, available_at)
+                    VALUES (gen_random_uuid(), ?, 'v1', 'REF-1', 'AVAILABLE', '2026-10-22T09:00:00Z')
+                    """)) {
+                assertThat(execute(owner, insert, id)).isOne();
+                reject(owner, "23505", insert, id);
+                reject(owner, "23503", insert, UUID.randomUUID());
+            }
+        }
+    }
+
+    @Nested
+    class CreditBoundaries {
+        private final UUID facilityId = UUID.randomUUID();
+        private final UUID reservationId = UUID.randomUUID();
+        private final UUID programId = UUID.randomUUID();
+        private final UUID financingId = UUID.randomUUID();
+        private DatabaseFixture db;
+        private Connection owner;
+
+        @BeforeEach
+        void prepareCreditRows() throws SQLException {
+            db = new DatabaseFixture();
+            db.migrations().target("3").load().migrate();
+            owner = db.owner();
+            execute(owner, """
+                    INSERT INTO credit.credit_facility
+                        (id, program_id, funder_id, buyer_id, credit_limit, reserved_total, funded_total)
+                    VALUES (?, ?, gen_random_uuid(), gen_random_uuid(), 150000.00, 100000.00, 0.00)
+                    """, facilityId, programId);
+            execute(owner, """
+                    INSERT INTO credit.credit_reservation
+                        (id, facility_id, financing_id, amount, status, released_amount)
+                    VALUES (?, ?, ?, 100000.00, 'RESERVED', 0.00)
+                    """, reservationId, facilityId, financingId);
+        }
+
+        @AfterEach
+        void closeDatabase() throws SQLException {
+            try {
+                if (owner != null) owner.close();
+            } finally {
+                if (db != null) db.close();
+            }
+        }
+
+        private static final String FACILITY = "UPDATE credit.credit_facility SET %s WHERE id = ?";
+        private static final String RESERVATION = "UPDATE credit.credit_reservation SET %s WHERE id = ?";
+
+        // 期望成功：恰好改动 1 行。这类改动会真正提交，后面的步骤在它的基础上继续
+        private void accepts(String template, UUID id, String assignments) throws SQLException {
+            assertThat(execute(owner, template.formatted(assignments), id)).as(assignments).isOne();
+        }
+
+        // 期望被拒绝：检查 SQLSTATE 和约束名。reject 无论成败都会回滚，所以数据回到执行之前
+        // 一个坏值可能同时违反两条规则，PostgreSQL 只报一条，所以允许命中列出的任意一条
+        private void rejects(String template, UUID id, String assignments, String state, String... names)
+                throws SQLException {
+            var error = reject(owner, state, template.formatted(assignments), id);
+            assertThat(error.getMessage()).as(assignments).containsAnyOf(names);
+        }
+
+        private void facilityAccepts(String set) throws SQLException {
+            accepts(FACILITY, facilityId, set);
+        }
+
+        private void facilityRejects(String set, String... constraints) throws SQLException {
+            rejects(FACILITY, facilityId, set, "23514", constraints);
+        }
+
+        private void reservationAccepts(String set) throws SQLException {
+            accepts(RESERVATION, reservationId, set);
+        }
+
+        private void reservationRejects(String set, String... constraints) throws SQLException {
+            rejects(RESERVATION, reservationId, set, "23514", constraints);
+        }
+
+        // NULL 由 NOT NULL 拦截（23502），报错信息里会出现列名
+        private void rejectsNull(String template, UUID id, String column) throws SQLException {
+            rejects(template, id, column + " = NULL", "23502", column);
+        }
+
+        @Test
+        void I03_zeroExposureAndExactLimit() throws SQLException {
+            // 零敞口：两个计数器都为 0
+            facilityAccepts("reserved_total = 0.00, funded_total = 0.00");
+            // 恰好用满：50,000 + 100,000 = 150,000 = 上限，必须允许
+            facilityAccepts("reserved_total = 50000.00, funded_total = 100000.00");
+            assertThat(values(owner, """
+                    SELECT (reserved_total + funded_total = credit_limit)::text
+                    FROM credit.credit_facility WHERE id = ?
+                    """, facilityId)).containsExactly("true");
+        }
+
+        @Test
+        void I03_negativeCounters() throws SQLException {
+            // 合计仍在上限内，只有“非负”这一条被违反
+            facilityRejects("reserved_total = -0.01", "ck_facility_reserved_total");
+            facilityRejects("funded_total = -0.01", "ck_facility_funded_total");
+        }
+
+        @Test
+        void I03_combinedExposureOneCentOverLimit() throws SQLException {
+            // 单看每个计数器都没超过上限，合起来多 1 分：只有合计规则能发现
+            facilityRejects("reserved_total = 100000.00, funded_total = 50000.01", "ck_facility_exposure");
+        }
+
+        @Test
+        void I03_facilityAmountPrecisionAndNulls() throws SQLException {
+            // 精确到分的合法值（会提交）
+            facilityAccepts("credit_limit = 150000.01");
+            facilityAccepts("reserved_total = 100000.01");
+            facilityAccepts("funded_total = 0.01");
+            // 分以下的小数：选的值不会让合计超限，所以只会违反本列的格式规则
+            facilityRejects("credit_limit = 150000.011", "ck_facility_limit");
+            facilityRejects("reserved_total = 100000.011", "ck_facility_reserved_total");
+            facilityRejects("funded_total = 0.011", "ck_facility_funded_total");
+            // 非有限值和 NULL：逐列检查
+            for (String column : List.of("credit_limit", "reserved_total", "funded_total")) {
+                String own = column.equals("credit_limit") ? "ck_facility_limit" : "ck_facility_" + column;
+                for (String value : List.of("'NaN'", "'Infinity'", "'-Infinity'")) {
+                    facilityRejects(column + " = " + value + "::numeric", own, "ck_facility_exposure");
+                }
+                rejectsNull(FACILITY, facilityId, column);
+            }
+        }
+
+        @Test
+        void I04_zeroPartialAndFullRelease() throws SQLException {
+            reservationAccepts("released_amount = 0.00");                                    // 未释放
+            reservationAccepts("released_amount = 60000.00, status = 'PARTIALLY_RELEASED'"); // 部分释放
+            reservationAccepts("released_amount = 100000.00, status = 'RELEASED'");          // 全额释放：等于原金额，必须允许
+        }
+
+        @Test
+        void I04_releaseOutsideOriginalAmount() throws SQLException {
+            reservationRejects("released_amount = -0.01", "ck_reservation_released_amount");
+            reservationRejects("released_amount = 100000.01", "ck_reservation_release_bound");
+        }
+
+        @Test
+        void I04_originalAmountMustBePositive() throws SQLException {
+            reservationAccepts("amount = 0.01");  // 释放额为 0，最小正金额 1 分是合法的
+            reservationRejects("amount = 0.00", "ck_reservation_amount");
+            // 负金额同时让“释放额 ≤ 原金额”不成立（0 > -0.01），两条都算命中
+            reservationRejects("amount = -0.01", "ck_reservation_amount", "ck_reservation_release_bound");
+        }
+
+        @Test
+        void I04_reservationAmountPrecisionAndNulls() throws SQLException {
+            reservationAccepts("amount = 100000.01");
+            reservationAccepts("released_amount = 0.01");
+            reservationRejects("amount = 100000.011", "ck_reservation_amount");
+            reservationRejects("released_amount = 0.011", "ck_reservation_released_amount");
+            for (String column : List.of("amount", "released_amount")) {
+                for (String value : List.of("'NaN'", "'Infinity'", "'-Infinity'")) {
+                    reservationRejects(column + " = " + value + "::numeric",
+                            "ck_reservation_" + column, "ck_reservation_release_bound");
+                }
+                rejectsNull(RESERVATION, reservationId, column);
+            }
+        }
+
+        @Test
+        void I04_reservationStatusDomain() throws SQLException {
+            for (String status : List.of("RESERVED", "FUNDED", "PARTIALLY_RELEASED", "RELEASED", "CANCELLED")) {
+                reservationAccepts("status = '" + status + "'");
+            }
+            reservationRejects("status = 'UNKNOWN'", "ck_reservation_status");
+            rejectsNull(RESERVATION, reservationId, "status");
         }
     }
 }
